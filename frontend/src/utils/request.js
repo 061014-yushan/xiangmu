@@ -1,0 +1,30 @@
+import axios from 'axios'
+import { toast } from '@/utils/toast'
+
+const req = axios.create({
+  baseURL: import.meta.env.VITE_API_BASE_URL || '',
+  timeout: 20000
+})
+
+req.interceptors.request.use((cfg) => {
+  const t = localStorage.getItem('token')
+  if (t) cfg.headers.Authorization = 'Bearer ' + t
+  return cfg
+})
+
+req.interceptors.response.use(
+  (r) => r.data,
+  (err) => {
+    const status = err.response?.status
+    const msg = err.response?.data?.message || err.message || '请求失败'
+    if (status !== 401 || location.pathname === '/login') toast(msg)
+    if (status === 401 && location.pathname !== '/login') {
+      localStorage.removeItem('token')
+      localStorage.removeItem('user')
+      location.href = '/login'
+    }
+    return Promise.reject(new Error(msg))
+  }
+)
+
+export default req

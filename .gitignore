@@ -1,0 +1,38 @@
+# 依赖
+node_modules/
+frontend/node_modules/
+backend/node_modules/
+
+# 构建产物
+frontend/dist/
+
+# 环境与密钥
+.env
+backend/.env
+backend/.env.local
+backend/data/
+backend/dbdata/
+
+# 用户上传图片（seed-*.png 为演示数据，保留在仓库中随部署上传）
+backend/uploads/*
+!backend/uploads/seed-*.png
+
+# 运行数据
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+
+# 日志
+*.log
+npm-debug.log*
+
+# 工作区内部数据
+.workbuddy/
+
+# 系统 / 编辑器
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp

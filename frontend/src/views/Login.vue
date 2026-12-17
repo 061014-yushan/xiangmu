@@ -1,0 +1,31 @@
+<template>
+  <div class="auth-wrap"><div class="card auth-card">
+    <div class="logo-big">🐾</div>
+    <h1>毛孩之家</h1>
+    <p class="sub">社区流浪宠物救助与领养 · 让每一次救助都被记录</p>
+    <form @submit.prevent="onLogin">
+      <label>用户名</label><input v-model="f.username" autocomplete="username" placeholder="请输入用户名" />
+      <label>密码</label><input v-model="f.password" type="password" autocomplete="current-password" placeholder="请输入密码" />
+      <button class="btn" type="submit" :disabled="loading">{{ loading ? '登录中...' : '登 录' }}</button>
+    </form>
+    <p class="switch">还没有账号？<router-link to="/register">去注册</router-link></p>
+    <div class="hint">测试账号：admin / Admin@123<br/>volunteer / Volunteer@123<br/>resident / Resident@123</div>
+  </div></div>
+</template>
+<script setup>
+import { reactive, ref } from 'vue'
+import { useRouter, useRoute } from 'vue-router'
+import { useAuthStore } from '@/stores/auth'
+const router = useRouter(), route = useRoute(), auth = useAuthStore()
+const f = reactive({ username: '', password: '' })
+const loading = ref(false)
+async function onLogin() {
+  loading.value = true
+  try {
+    const u = await auth.login(f.username, f.password)
+    // 未实名 → 直接进实名认证窗口；已实名 → 回来源页/首页
+    router.push(u?.verified ? (route.query.redirect || '/') : '/verify')
+  }
+  catch { /* 全局 toast 提示 */ } finally { loading.value = false }
+}
+</script>

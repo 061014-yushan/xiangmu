@@ -1,0 +1,42 @@
+import { createRouter, createWebHistory } from 'vue-router'
+import { useAuthStore } from '@/stores/auth'
+import Layout from '@/components/Layout.vue'
+
+const routes = [
+  { path: '/login', name: 'login', component: () => import('@/views/Login.vue'), meta: { public: true } },
+  { path: '/register', name: 'register', component: () => import('@/views/Register.vue'), meta: { public: true } },
+  {
+    path: '/', component: Layout, children: [
+      { path: '', name: 'home', component: () => import('@/views/Home.vue'), meta: { public: true } },
+      { path: 'animals/:id', name: 'detail', component: () => import('@/views/AnimalDetail.vue'), meta: { public: true } },
+      { path: 'community', name: 'community', component: () => import('@/views/Community.vue'), meta: { public: true } },
+      { path: 'updates', name: 'updates', component: () => import('@/views/Updates.vue'), meta: { public: true } },
+      { path: 'verify', name: 'verify', component: () => import('@/views/Verify.vue'), meta: { roles: ['user', 'volunteer', 'admin'] } },
+      { path: 'my/applications', name: 'my-applications', component: () => import('@/views/MyApplications.vue'), meta: { roles: ['user', 'volunteer', 'admin'] } },
+      { path: 'rescues', name: 'my-rescues', component: () => import('@/views/MyRescues.vue'), meta: { roles: ['volunteer', 'admin'] } },
+      { path: 'rescues/new', name: 'rescue-new', component: () => import('@/views/RescueNew.vue'), meta: { roles: ['user', 'volunteer', 'admin'] } },
+      { path: 'admin/animals', name: 'admin-animals', component: () => import('@/views/admin/Animals.vue'), meta: { roles: ['admin'] } },
+      { path: 'admin/adoptions', name: 'admin-adoptions', component: () => import('@/views/admin/Adoptions.vue'), meta: { roles: ['admin'] } },
+      { path: 'admin/followups', name: 'admin-followups', component: () => import('@/views/admin/Followups.vue'), meta: { roles: ['admin', 'volunteer'] } },
+      { path: 'admin/dashboard', name: 'admin-dashboard', component: () => import('@/views/admin/Dashboard.vue'), meta: { roles: ['admin'] } },
+      { path: 'admin/users', name: 'admin-users', component: () => import('@/views/admin/Users.vue'), meta: { roles: ['admin'] } }
+    ]
+  },
+  { path: '/403', name: 'forbidden', component: () => import('@/views/Forbidden.vue'), meta: { public: true } },
+  { path: '/:pathMatch(.*)*', redirect: '/' }
+]
+
+const router = createRouter({ history: createWebHistory(), routes })
+
+router.beforeEach(async (to) => {
+  const auth = useAuthStore()
+  if (auth.token && !auth.user) { try { await auth.me() } catch { auth.logout() } }
+  if (!to.meta.public) {
+    if (!auth.token) return { path: '/login', query: { redirect: to.fullPath } }
+    if (!auth.user) { auth.logout(); return { path: '/login' } }
+  }
+  if (to.meta.roles && !to.meta.roles.includes(auth.role)) return '/403'
+  return true
+})
+
+export default router
