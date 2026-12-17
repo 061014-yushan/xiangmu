@@ -2,6 +2,30 @@ const router = require('express').Router()
 const db = require('../db')
 const { authRequired, roleRequired } = require('../auth')
 
+// 个人主页（公开）：展示该用户发布的社区动态 + 毛孩日记，不暴露手机号/身份证
+router.get('/:id/profile', (req, res) => {
+  const u = db.prepare('SELECT id,name,role,verified,org_verified,org_name,created_at FROM users WHERE id=?').get(req.params.id)
+  if (!u) return res.status(404).json({ code: 404, message: '用户不存在' })
+  u.verified = !!u.verified
+  u.org_verified = !!u.org_verified
+  const posts = db.prepare(`
+    SELECT p.id,p.title,p.content,p.image_path,p.tags,p.category,p.category_src,p.likes,p.created_at,
+           (SELECT COUNT(*) FROM post_comments c WHERE c.post_id=p.id) AS comments
+      FROM posts p WHERE p.author_id=? ORDER BY p.created_at DESC, p.id DESC LIMIT 100
+  `).all(u.id)
+  const updates = db.prepare(`
+    SELECT up.id,up.animal_id,up.source,up.title,up.content,up.image_path,up.likes,up.created_at,
+           up.pet_name,up.condition_note,up.rescue_status,up.health_info,
+           a.name AS animal_name, a.type AS animal_type
+      FROM updates up LEFT JOIN animals a ON a.id=up.animal_id
+     WHERE up.author_id=? ORDER BY up.created_at DESC, up.id DESC LIMIT 100
+  `).all(u.id)
+  res.json({ code: 0, message: 'ok', data: {
+    user: u, posts, updates,
+    counts: { posts: posts.length, updates: updates.length, likes: posts.reduce((s, p) => s + p.likes, 0) + updates.reduce((s, x) => s + x.likes, 0) }
+  } })
+})
+
 // 用户列表（管理员）
 router.get('/', authRequired, roleRequired('admin'), (req, res) => {
   const { keyword, role, page = 1, pageSize = 10 } = req.query

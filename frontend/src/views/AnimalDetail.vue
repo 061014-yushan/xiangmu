@@ -1,11 +1,18 @@
 <template>
   <div v-if="a">
     <div class="detail-head">
-      <div class="cover"><img v-if="a.cover_image && imgOk" :src="a.cover_image" :alt="a.name" @error="imgOk = false" /><span v-else>{{ a.type === 'dog' ? '🐶' : '🐱' }}</span></div>
+      <div class="cover"><img v-if="a.cover_image && imgOk" :src="a.cover_image" :alt="a.name" @error="imgOk = false" /><span v-else>{{ a.type === 'dog' ? '🐶' : a.type === 'cat' ? '🐱' : '🐾' }}</span></div>
       <div class="info">
-        <div style="display:flex;gap:10px;align-items:center"><h2 style="margin:0">{{ a.name }}</h2><StatusTag :status="a.status" /></div>
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+          <h2 style="margin:0">{{ a.name }}</h2>
+          <StatusTag :status="a.status" />
+          <span class="chip topic" :class="a.topic || 'stray'">{{ TOPICS[a.topic || 'stray'].ico }} {{ topicLabel(a.topic) }}</span>
+          <span class="chip adopt" :class="a.adoption_type || 'stray'">{{ adoptionLabel(a.adoption_type) }}</span>
+        </div>
         <div class="kv" style="margin-top:12px">
-          <span class="k">类型</span><span>{{ a.type === 'dog' ? '狗' : '猫' }}</span>
+          <span class="k">类型</span><span>{{ animalTypeText(a.type) }}</span>
+          <span class="k">救助专题</span><span>{{ TOPICS[a.topic || 'stray'].label }}（{{ TOPICS[a.topic || 'stray'].examples }}）</span>
+          <span class="k">领养方式</span><span>{{ adoptionLabel(a.adoption_type) }}{{ a.adoption_type === 'transfer' ? ' · 原主人转让，直接联系' : ' · 可在线提交领养申请' }}</span>
           <span class="k">发现地点</span><span>{{ a.found_location || '—' }}</span>
           <span class="k">发现时间</span><span>{{ a.found_at || '—' }}</span>
           <span class="k">疫苗 / 绝育</span><span>{{ a.vaccinated ? '已接种' : '未接种' }} / {{ a.neutered ? '已绝育' : '未绝育' }}</span>
@@ -15,14 +22,28 @@
     </div>
 
     <div v-if="a.status === 'available'" class="apply-box card">
-      <h3>我想领养</h3>
+      <template v-if="a.adoption_type === 'transfer'">
+        <h3>🔁 转让领养 · 联系转让主人</h3>
+        <p class="muted small" style="margin:0 0 10px">这只毛孩由原主人转让领养，可先按下方方式联系了解情况、约时间见面；确认意向后也可以在线登记领养意向，便于平台回访。</p>
+        <div class="transfer-box">
+          <div class="transfer-main">
+            <span class="muted small">联系方式</span>
+            <b>{{ a.transfer_contact || '原主人暂未留下联系方式，可在线提交领养意向后由管理员协助对接' }}</b>
+          </div>
+          <div class="transfer-acts">
+            <a v-if="tel" :href="'tel:' + tel" class="btn sm">📞 一键拨打</a>
+            <button v-if="a.transfer_contact" type="button" class="btn ghost sm" @click="copyContact">📋 复制联系方式</button>
+          </div>
+        </div>
+      </template>
+      <h3 v-else>🏕️ 流浪领养 · 我想领养</h3>
       <p v-if="!auth.isLoggedIn" class="muted">请先 <router-link to="/login">登录</router-link> 后再提交领养申请。</p>
       <form v-else-if="!submitted" @submit.prevent="apply">
         <label>申请理由（养宠经验、居住情况等）</label>
         <textarea v-model="f.reason" placeholder="请说明你适合的养宠条件"></textarea>
         <label>联系方式（选填）</label>
         <input v-model="f.contact" placeholder="手机号" />
-        <div style="margin-top:14px"><button class="btn" :disabled="loading">提交申请</button></div>
+        <div style="margin-top:14px"><button class="btn" :disabled="loading">{{ a.adoption_type === 'transfer' ? '提交领养意向' : '提交申请' }}</button></div>
       </form>
       <div v-else class="alert info">申请已提交，请等待管理员审核。可在「我的申请」查看进度。</div>
     </div>
@@ -36,18 +57,37 @@
   <div v-else class="empty">加载中...</div>
 </template>
 <script setup>
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { Animals, Applications } from '@/api'
 import { useAuthStore } from '@/stores/auth'
 import StatusTag from '@/components/StatusTag.vue'
 import Timeline from '@/components/Timeline.vue'
 import EmptyState from '@/components/EmptyState.vue'
+import { TOPICS, topicLabel, adoptionLabel, animalTypeText } from '@/utils/topics'
+import { toast } from '@/utils/toast'
 const route = useRoute(), auth = useAuthStore()
 const a = ref(null), f = reactive({ reason: '', contact: '' })
 const imgOk = ref(true)
 const loading = ref(false), submitted = ref(false)
+const tel = computed(() => {
+  const m = String(a.value?.transfer_contact || '').match(/1[3-9]\d{9}/)
+  return m ? m[0] : ''
+})
 async function load() { try { a.value = (await Animals.detail(route.params.id)).data } catch (e) { alert(e.message) } }
+async function copyContact() {
+  const text = a.value?.transfer_contact || ''
+  if (!text) return
+  try {
+    if (navigator.clipboard && window.isSecureContext) await navigator.clipboard.writeText(text)
+    else {
+      const ta = document.createElement('textarea')
+      ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0'
+      document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta)
+    }
+    toast('联系方式已复制', 'ok')
+  } catch { toast('复制失败，请长按手动复制') }
+}
 async function apply() {
   if (!f.reason) return alert('请填写申请理由')
   loading.value = true

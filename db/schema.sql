@@ -18,6 +18,9 @@ CREATE TABLE IF NOT EXISTS users (
   verified      INTEGER NOT NULL DEFAULT 0
                 CHECK (verified IN (0,1)),                  -- 是否已通过实名认证
   verified_at   TEXT,                                       -- 实名认证通过时间
+  org_verified  INTEGER NOT NULL DEFAULT 0
+                CHECK (org_verified IN (0,1)),               -- 是否已通过「企业 / 机构认证」
+  org_name      TEXT,                                       -- 审核通过的机构名称（公开展示）
   disabled      INTEGER NOT NULL DEFAULT 0
                 CHECK (disabled IN (0,1)),                  -- 软禁用
   created_at    TEXT    NOT NULL DEFAULT (datetime('now','localtime'))
@@ -42,10 +45,16 @@ CREATE TABLE IF NOT EXISTS animals (
   cover_image     TEXT,                                     -- 封面图 URL
   created_by      INTEGER REFERENCES users(id),
   created_at      TEXT    NOT NULL DEFAULT (datetime('now','localtime')),
-  updated_at      TEXT    NOT NULL DEFAULT (datetime('now','localtime'))
+  updated_at      TEXT    NOT NULL DEFAULT (datetime('now','localtime')),
+  -- 救助专题：stray 流浪宠物 / home 家养宠物 / exotic 家养异宠
+  topic           TEXT    NOT NULL DEFAULT 'stray' CHECK (topic IN ('stray','home','exotic')),
+  -- 领养方式：stray 流浪领养 / transfer 转让领养（主人无力抚养，转给他人）
+  adoption_type   TEXT    NOT NULL DEFAULT 'stray' CHECK (adoption_type IN ('stray','transfer')),
+  transfer_contact TEXT                                     -- 转让领养联系人 / 电话（便于联系）
 );
 CREATE INDEX IF NOT EXISTS idx_animals_status_type ON animals(status, type);
 CREATE INDEX IF NOT EXISTS idx_animals_location    ON animals(found_location);
+-- 注：idx_animals_topic 在 db.js 补齐 topic / adoption_type 列之后再创建（兼容老库升级）
 
 -- 3. 救助记录表（一动物多条 = 救助时间线） ---------------------
 CREATE TABLE IF NOT EXISTS rescue_records (
@@ -54,6 +63,7 @@ CREATE TABLE IF NOT EXISTS rescue_records (
   rescuer_id  INTEGER NOT NULL REFERENCES users(id),
   action      TEXT    NOT NULL,                             -- 如"发现""接回""送医""绝育""疫苗"
   description TEXT,
+  image_path  TEXT,                                         -- 现场照片 /uploads/xxx（普通用户只记录所见，不下病因结论）
   created_at  TEXT    NOT NULL DEFAULT (datetime('now','localtime'))
 );
 CREATE INDEX IF NOT EXISTS idx_rescue_animal_time ON rescue_records(animal_id, created_at DESC);
@@ -120,9 +130,18 @@ CREATE TABLE IF NOT EXISTS post_comments (
   post_id    INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
   author_id  INTEGER NOT NULL REFERENCES users(id),
   content    TEXT    NOT NULL,
+  likes      INTEGER NOT NULL DEFAULT 0,                   -- 评论点赞数（冗余计数）
   created_at TEXT    NOT NULL DEFAULT (datetime('now','localtime'))
 );
-CREATE INDEX IF NOT EXISTS idx_comments_post ON post_comments(post_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_comments_post ON post_comments(post_id, created_at DESC);
+
+-- 评论点赞明细（一人一赞，可取消；避免无限刷赞）
+CREATE TABLE IF NOT EXISTS comment_likes (
+  comment_id INTEGER NOT NULL REFERENCES post_comments(id) ON DELETE CASCADE,
+  user_id    INTEGER NOT NULL REFERENCES users(id),
+  created_at TEXT    NOT NULL DEFAULT (datetime('now','localtime')),
+  PRIMARY KEY (comment_id, user_id)
+);
 
 -- 8. 毛孩日记表（救助中心动态 + 领养人分享） -----------------
 CREATE TABLE IF NOT EXISTS updates (
@@ -133,12 +152,61 @@ CREATE TABLE IF NOT EXISTS updates (
               CHECK (source IN ('center','adopter')),               -- center 救助中心 / adopter 领养人
   title       TEXT    NOT NULL,                                     -- 更新标题
   content     TEXT    NOT NULL DEFAULT '',                          -- 正文
-  image_path  TEXT,                                                 -- 配图
+  image_path  TEXT,                                                 -- 宠物近照 / 配图
+  pet_name    TEXT,                                                 -- 宠物称呼（机构动态用）
+  condition_note TEXT,                                              -- 病况概述，如「腹部猫藓伴脱毛」
+  rescue_status  TEXT,                                              -- 救助进展：隔离观察 / 治疗中 / 康复中 / 待领养
+  health_info TEXT,                                                 -- 机构体检项 JSON：疫苗 / 感冒 / 整体健康 / 异常项
+  topic       TEXT    NOT NULL DEFAULT 'stray'
+              CHECK (topic IN ('stray','home','exotic')),            -- 救助专题（与 animals.topic 对应）
   likes       INTEGER NOT NULL DEFAULT 0,
   created_at  TEXT    NOT NULL DEFAULT (datetime('now','localtime'))
 );
 CREATE INDEX IF NOT EXISTS idx_updates_source_time ON updates(source, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_updates_animal      ON updates(animal_id);
+-- 注：idx_updates_topic 在 db.js 补齐 topic 列之后再创建（兼容老库升级）
+
+-- 10. 企业 / 救助机构认证表（个人中心申请 → 管理员审核） -------
+CREATE TABLE IF NOT EXISTS org_certifications (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id      INTEGER NOT NULL REFERENCES users(id),
+  org_name     TEXT    NOT NULL,                             -- 机构名称
+  license_no   TEXT,                                        -- 统一社会信用代码 / 登记证号
+  contact_name TEXT,                                        -- 机构联系人
+  contact_phone TEXT,                                       -- 机构联系电话（手机号注册，机构另留联系电话）
+  address      TEXT,                                        -- 机构地址
+  description  TEXT,                                        -- 资质 / 业务范围说明
+  status       TEXT    NOT NULL DEFAULT 'pending'
+               CHECK (status IN ('pending','approved','rejected')),
+  review_note  TEXT,                                        -- 审核意见（驳回原因）
+  reviewer_id  INTEGER REFERENCES users(id),
+  reviewed_at  TEXT,
+  created_at   TEXT    NOT NULL DEFAULT (datetime('now','localtime'))
+);
+CREATE INDEX IF NOT EXISTS idx_org_cert_status ON org_certifications(status, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_org_cert_user   ON org_certifications(user_id);
+
+-- 9. 爱心活动表（首页推文式链接 + 详情页） -------------------
+CREATE TABLE IF NOT EXISTS activities (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  title       TEXT    NOT NULL,                             -- 活动标题
+  summary     TEXT    NOT NULL DEFAULT '',                  -- 卡片摘要（推文式）
+  content     TEXT    NOT NULL DEFAULT '',                  -- 详情页正文（段落用 \n 分隔）
+  cover_image TEXT,                                        -- 封面图 /uploads/xxx
+  cover_images TEXT,                                       -- 多图轮播封面，逗号分隔（第一张与 cover_image 相同）
+  category    TEXT    NOT NULL DEFAULT '爱心活动',          -- 活动分类标签
+  location    TEXT,                                        -- 活动地点
+  event_date  TEXT,                                        -- 活动时间描述
+  organizer   TEXT,                                        -- 主办方
+  source_url  TEXT,                                        -- 原文推文链接（可选）
+  views       INTEGER NOT NULL DEFAULT 0,
+  likes       INTEGER NOT NULL DEFAULT 0,
+  status      TEXT    NOT NULL DEFAULT 'ongoing'
+              CHECK (status IN ('ongoing','ended')),
+  author_id   INTEGER REFERENCES users(id),
+  created_at  TEXT    NOT NULL DEFAULT (datetime('now','localtime'))
+);
+CREATE INDEX IF NOT EXISTS idx_activities_status_time ON activities(status, created_at DESC);
 
 -- ============================================================
 -- 迁移差异说明（若改用 MySQL / PostgreSQL）

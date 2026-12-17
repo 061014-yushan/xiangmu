@@ -9,6 +9,7 @@ export const Auth = {
 
 export const Animals = {
   list: (params) => api.get('/api/animals', { params }),
+  summary: () => api.get('/api/animals/meta/summary'),
   detail: (id) => api.get(`/api/animals/${id}`),
   create: (data) => api.post('/api/animals', data),
   update: (id, data) => api.put(`/api/animals/${id}`, data),
@@ -50,6 +51,7 @@ export const Community = {
   create: (data) => api.post('/api/community/posts', data),
   like: (id) => api.post(`/api/community/posts/${id}/like`),
   comment: (id, data) => api.post(`/api/community/posts/${id}/comments`, data),
+  likeComment: (id, cid) => api.post(`/api/community/posts/${id}/comments/${cid}/like`),
   delComment: (id, cid) => api.delete(`/api/community/posts/${id}/comments/${cid}`)
 }
 
@@ -59,6 +61,32 @@ export const Updates = {
   create: (data) => api.post('/api/updates', data),
   like: (id) => api.post(`/api/updates/${id}/like`),
   del: (id) => api.delete(`/api/updates/${id}`)
+}
+
+// 爱心活动（首页推文式链接 + 详情页）
+export const Activities = {
+  list: (params) => api.get('/api/activities', { params }),
+  detail: (id) => api.get(`/api/activities/${id}`),
+  like: (id) => api.post(`/api/activities/${id}/like`)
+}
+
+// 用户个人主页（公开，展示该用户发布的动态）
+export const Profiles = {
+  get: (id) => api.get(`/api/users/${id}/profile`)
+}
+
+// 企业 / 救助机构认证（个人中心申请 → 管理员审核）
+export const OrgCert = {
+  my: () => api.get('/api/org-cert/my'),
+  apply: (data) => api.post('/api/org-cert/apply', data),
+  list: (params) => api.get('/api/org-cert', { params }),
+  review: (id, data) => api.patch(`/api/org-cert/${id}/review`, data)
+}
+
+// 守护课堂：宠物急救 / 护理视频搜索（B 站公开内容代理）
+export const Videos = {
+  search: (params) => api.get('/api/videos/search', { params }),
+  topics: () => api.get('/api/videos/topics')
 }
 
 export const Upload = {

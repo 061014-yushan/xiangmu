@@ -3,7 +3,7 @@
     <div class="card auth-card">
       <div class="logo-big">🛡️</div>
       <h1>实名认证</h1>
-      <p class="sub">社区内容涉及流浪宠物的生命安全，为保障救助与领养信息真实可靠，发布前需完成实名认证</p>
+      <p class="sub">社区内容涉及动物的生命安全，为保障救助与领养信息真实可靠，发布前需完成实名认证</p>
 
       <div v-if="auth.verified" class="alert ok" style="justify-content:center;margin-top:16px">
         ✓ 你已完成实名认证

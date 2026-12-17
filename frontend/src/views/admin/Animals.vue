@@ -6,10 +6,12 @@
     </div>
     <div class="card" style="padding:6px 0">
       <table class="table">
-        <thead><tr><th>名称</th><th>类型</th><th>状态</th><th>地点</th><th>疫苗/绝育</th><th>操作</th></tr></thead>
+        <thead><tr><th>名称</th><th>类型</th><th>类别 / 领养方式</th><th>状态</th><th>地点</th><th>疫苗/绝育</th><th>操作</th></tr></thead>
         <tbody>
           <tr v-for="a in list" :key="a.id">
-            <td>{{ a.name }}</td><td>{{ a.type === 'dog' ? '狗' : '猫' }}</td>
+            <td>{{ a.name }}</td><td>{{ animalTypeText(a.type) }}</td>
+            <td class="small"><span class="chip topic" :class="a.topic || 'stray'">{{ topicLabel(a.topic) }}</span>
+              <span class="chip adopt" :class="a.adoption_type || 'stray'">{{ adoptionLabel(a.adoption_type) }}</span></td>
             <td><StatusTag :status="a.status" /></td>
             <td class="muted small">{{ a.found_location || '—' }}</td>
             <td class="small muted">{{ a.vaccinated ? '苗' : '—' }} / {{ a.neutered ? '绝' : '—' }}</td>
@@ -29,6 +31,23 @@
       <div class="form-row">
         <div><label>名称</label><input v-model="form.name" /></div>
         <div><label>类型</label><select v-model="form.type"><option value="cat">猫</option><option value="dog">狗</option><option value="other">其他</option></select></div>
+      </div>
+      <div class="form-row">
+        <div><label>救助专题</label>
+          <select v-model="form.topic">
+            <option v-for="t in TOPIC_LIST" :key="t.key" :value="t.key">{{ t.ico }} {{ t.label }}</option>
+          </select>
+        </div>
+        <div><label>领养方式</label>
+          <select v-model="form.adoption_type">
+            <option value="stray">流浪领养</option>
+            <option value="transfer">转让领养</option>
+          </select>
+        </div>
+      </div>
+      <div v-if="form.adoption_type === 'transfer'">
+        <label>转让联系人 / 联系方式</label>
+        <input v-model="form.transfer_contact" maxlength="80" placeholder="如：微信 xxx 或手机号（会公开展示）" />
       </div>
       <label>状态</label>
       <select v-model="form.status">
@@ -55,13 +74,18 @@ import { Animals } from '@/api'
 import StatusTag from '@/components/StatusTag.vue'
 import Pagination from '@/components/Pagination.vue'
 import EmptyState from '@/components/EmptyState.vue'
+import { TOPIC_LIST, topicLabel, adoptionLabel, animalTypeText } from '@/utils/topics'
 const q = reactive({ page: 1, pageSize: 10 })
 const list = ref([]), total = ref(0), show = ref(false)
-const form = reactive({ id: null, name: '', type: 'cat', status: 'observed', found_location: '', description: '', health_note: '', vaccinated: 0, neutered: 0 })
+const blank = () => ({ id: null, name: '', type: 'cat', topic: 'stray', adoption_type: 'stray', transfer_contact: '',
+  status: 'observed', found_location: '', description: '', health_note: '', vaccinated: 0, neutered: 0 })
+const form = reactive(blank())
 async function load() { const d = (await Animals.list({ ...q, status: 'all' })).data; list.value = d.list; total.value = d.total }
 function open(a) {
-  Object.assign(form, a ? { id: a.id, name: a.name, type: a.type, status: a.status, found_location: a.found_location || '', description: a.description || '', health_note: a.health_note || '', vaccinated: a.vaccinated, neutered: a.neutered }
-    : { id: null, name: '', type: 'cat', status: 'observed', found_location: '', description: '', health_note: '', vaccinated: 0, neutered: 0 })
+  Object.assign(form, a ? { id: a.id, name: a.name, type: a.type, topic: a.topic || 'stray', adoption_type: a.adoption_type || 'stray',
+    transfer_contact: a.transfer_contact || '', status: a.status, found_location: a.found_location || '', description: a.description || '',
+    health_note: a.health_note || '', vaccinated: a.vaccinated, neutered: a.neutered }
+    : blank())
   show.value = true
 }
 async function save() {

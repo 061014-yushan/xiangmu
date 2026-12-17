@@ -9,7 +9,11 @@ export const useAuthStore = defineStore('auth', {
   getters: {
     isLoggedIn: (s) => !!s.token,
     role: (s) => s.user?.role || '',
-    verified: (s) => !!s.user?.verified
+    verified: (s) => !!s.user?.verified,
+    orgVerified: (s) => !!s.user?.org_verified,
+    orgName: (s) => s.user?.org_name || '',
+    // 救助中心动态：认证机构 / 志愿者 / 管理员可发布
+    canCenter: (s) => ['volunteer', 'admin'].includes(s.user?.role) || !!s.user?.org_verified
   },
   actions: {
     _save(d) { this.token = d.token; this.user = d.user; localStorage.setItem('token', d.token); localStorage.setItem('user', JSON.stringify(d.user)); return d.user },

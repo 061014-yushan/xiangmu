@@ -28,6 +28,9 @@ app.use('/api/users', require('./src/routes/users'))
 app.use('/api/stats', require('./src/routes/stats'))
 app.use('/api', require('./src/routes/community'))
 app.use('/api', require('./src/routes/updates'))
+app.use('/api', require('./src/routes/activities'))
+app.use('/api/org-cert', require('./src/routes/orgcert'))
+app.use('/api/videos', require('./src/routes/videos'))
 
 // 用户上传的图片（拍照 / 宠物照片）
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')))
@@ -39,8 +42,19 @@ app.use('/api', (req, res) => res.status(404).json({ code: 404, message: '接口
 // 托管构建后的前端（生产单端口）
 const dist = path.join(__dirname, '..', 'frontend', 'dist')
 if (fs.existsSync(dist)) {
-  app.use(express.static(dist))
-  app.get(/^(?!\/api).*/, (req, res) => res.sendFile(path.join(dist, 'index.html')))
+  // 带哈希的静态资源可长期缓存；入口 index.html 禁止缓存，保证每次发版后刷新即可看到新页面
+  app.use(express.static(dist, {
+    index: false,
+    setHeaders: (res, filePath) => {
+      if (filePath.endsWith('index.html')) res.setHeader('Cache-Control', 'no-store, must-revalidate')
+    }
+  }))
+  app.get(/^(?!\/api).*/, (req, res) => {
+    res.setHeader('Cache-Control', 'no-store, must-revalidate')
+    res.setHeader('Pragma', 'no-cache')
+    res.setHeader('Expires', '0')
+    res.sendFile(path.join(dist, 'index.html'))
+  })
 }
 
 const PORT = process.env.PORT || 3000

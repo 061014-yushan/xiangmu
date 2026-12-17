@@ -1,0 +1,240 @@
+<template>
+  <div v-if="d">
+    <!-- 用户信息卡 -->
+    <div class="card prof-head">
+      <span class="prof-avatar">{{ (d.user.name || 'U').slice(0, 1) }}</span>
+      <div class="prof-info">
+        <div class="prof-name">
+          <h2>{{ d.user.name }}</h2>
+          <span class="chip">{{ ROLE[d.user.role] || d.user.role }}</span>
+          <span v-if="d.user.verified" class="badge-verified">✓ 已实名</span>
+          <span v-if="d.user.org_verified" class="badge-org" :title="d.user.org_name">🏥 {{ d.user.org_name || '认证机构' }}</span>
+        </div>
+        <p class="muted small">{{ isMe ? '这是你的个人主页，这里可以看到你发布的全部动态' : 'TA 在毛孩之家发布的动态' }} · {{ fmtDate(d.user.created_at) }} 加入</p>
+      </div>
+      <div class="prof-stats">
+        <div><b>{{ d.counts.posts }}</b><span>社区动态</span></div>
+        <div><b>{{ d.counts.updates }}</b><span>毛孩日记</span></div>
+        <div><b>{{ d.counts.likes }}</b><span>获赞</span></div>
+      </div>
+    </div>
+
+    <!-- 企业 / 机构认证（仅本人可见） -->
+    <div v-if="isMe" class="card org-card">
+      <div class="org-ico">🏥</div>
+      <div class="org-main">
+        <div class="org-title">
+          <h3>企业 / 救助机构认证</h3>
+          <span v-if="certStatus === 'approved'" class="tag available">✓ 已认证</span>
+          <span v-else-if="certStatus === 'pending'" class="tag pending">⏳ 审核中</span>
+          <span v-else-if="certStatus === 'rejected'" class="tag rejected">未通过</span>
+        </div>
+        <p class="muted small">
+          每个用手机号注册的账号都可以申请「企业号」；由平台管理员审核资质，通过后即可在
+          <router-link to="/updates">毛孩日记 · 救助中心动态</router-link>
+          中发布宠物近照、病况、体检结果与救助进展。
+        </p>
+        <p v-if="certStatus === 'approved'" class="org-note ok">
+          已认证机构：<b>{{ cert.org_name || auth.orgName }}</b> · 现在可以发布救助中心动态了
+        </p>
+        <p v-else-if="certStatus === 'pending'" class="org-note">
+          申请已提交（{{ fmtTime(cert?.created_at) }}），等待管理员审核，审核结果会显示在这里。
+        </p>
+        <p v-else-if="certStatus === 'rejected'" class="org-note bad">
+          上次申请未通过：{{ cert?.review_note || '资料不符合要求' }}，可修改资料后重新提交。
+        </p>
+      </div>
+      <div class="org-act">
+        <router-link v-if="certStatus === 'approved'" to="/updates" class="btn sm">发布救助动态</router-link>
+        <router-link v-else-if="!auth.verified" to="/verify" class="btn sm ghost">先去实名</router-link>
+        <button v-else-if="certStatus !== 'pending'" class="btn sm" @click="openCert">
+          {{ certStatus === 'rejected' ? '重新申请' : '申请企业认证' }}
+        </button>
+      </div>
+    </div>
+
+    <!-- 分窗 -->
+    <div class="upd-tabs prof-tabs">
+      <button class="upd-tab" :class="{ active: tab === 'posts' }" @click="tab = 'posts'">
+        <span class="upd-tab-ico">💬</span>
+        <span class="upd-tab-tt">社区动态</span>
+        <span class="upd-tab-sub">发布的求助、分享与讨论</span>
+        <span class="upd-tab-n">{{ d.counts.posts }} 条</span>
+      </button>
+      <button class="upd-tab" :class="{ active: tab === 'updates' }" @click="tab = 'updates'">
+        <span class="upd-tab-ico">📔</span>
+        <span class="upd-tab-tt">毛孩日记</span>
+        <span class="upd-tab-sub">救助中心动态 / 领养近况</span>
+        <span class="upd-tab-n">{{ d.counts.updates }} 篇</span>
+      </button>
+    </div>
+
+    <div v-if="isMe" class="prof-bar">
+      <span class="muted small">想再发一条？</span>
+      <router-link to="/community" class="btn sm ghost">去社区发帖</router-link>
+      <router-link to="/updates" class="btn sm">写毛孩日记</router-link>
+    </div>
+
+    <!-- 社区动态 -->
+    <div v-if="tab === 'posts'">
+      <EmptyState v-if="!d.posts.length" text="还没有发布过社区动态" icon="💬" />
+      <div v-else class="prof-list">
+        <div v-for="p in d.posts" :key="p.id" class="card prof-post">
+          <img v-if="p.image_path" :src="p.image_path" class="prof-post-img" :alt="p.title" @click="viewer = p.image_path" />
+          <div class="prof-post-body">
+            <div class="prof-post-top">
+              <span class="chip">{{ EMOJI[p.category] || '🐾' }} {{ p.category }}</span>
+              <span v-if="p.category_src === 'ai'" class="tag rescuing">🔍 AI 图片识别</span>
+              <span class="muted small prof-time">{{ fmtTime(p.created_at) }}</span>
+            </div>
+            <h3 @click="toggle(p)">{{ p.title }}</h3>
+            <p v-if="p.content" class="prof-post-text" :class="{ clamp: opened !== p.id }">{{ p.content }}</p>
+            <button v-if="p.content && p.content.length > 60" class="prof-expand" @click="toggle(p)">
+              {{ opened === p.id ? '收起 ↑' : '展开全文 ↓' }}
+            </button>
+            <div v-if="p.tags" class="prof-tags">
+              <span v-for="t in p.tags.split(',').filter(Boolean)" :key="t" class="chip">#{{ t }}</span>
+            </div>
+            <div class="prof-post-foot">
+              <span class="muted small">🤍 {{ p.likes }} · 💬 {{ p.comments }}</span>
+              <router-link to="/community" class="small">去社区查看 →</router-link>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 毛孩日记 -->
+    <div v-else>
+      <EmptyState v-if="!d.updates.length" text="还没有发布过毛孩日记" icon="📔" />
+      <div v-else class="prof-list">
+        <div v-for="u in d.updates" :key="u.id" class="card prof-post">
+          <img v-if="u.image_path" :src="u.image_path" class="prof-post-img" :alt="u.title" @click="viewer = u.image_path" />
+          <div class="prof-post-body">
+            <div class="prof-post-top">
+              <span class="chip src" :class="u.source">{{ u.source === 'center' ? '🏥 救助中心' : '🏠 领养人' }}</span>
+              <span v-if="u.animal_name" class="chip animal">{{ EMOJI_A[u.animal_type] || '🐾' }} {{ u.animal_name }}</span>
+              <span class="muted small prof-time">{{ fmtTime(u.created_at) }}</span>
+            </div>
+            <h3>{{ u.title }}</h3>
+            <p v-if="u.content" class="prof-post-text">{{ u.content }}</p>
+            <HealthCard v-if="u.source === 'center'" :health-info="u.health_info"
+                        :condition-note="u.condition_note" :rescue-status="u.rescue_status" :pet-name="u.pet_name" />
+            <div class="prof-post-foot">
+              <span class="muted small">🤍 {{ u.likes }}</span>
+              <router-link to="/updates" class="small">去毛孩日记 →</router-link>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 企业认证申请弹窗 -->
+    <div v-if="showCert" class="modal-mask" @click.self="showCert = false">
+      <div class="modal" style="max-width:560px">
+        <div class="pm-head">
+          <div class="pm-logo">🏥</div>
+          <div class="pm-titles"><h3>申请企业 / 机构认证</h3><p>认证通过后可发布救助中心动态</p></div>
+          <button type="button" class="pm-x" @click="showCert = false">✕</button>
+        </div>
+        <form @submit.prevent="submitCert" style="padding-top:14px">
+          <label>机构名称 *</label>
+          <input v-model.trim="cf.orgName" maxlength="60" placeholder="如：暖爪动物救助中心" required />
+          <div class="org-form-row">
+            <div><label>统一社会信用代码 / 登记证号</label>
+              <input v-model.trim="cf.licenseNo" maxlength="40" placeholder="选填" /></div>
+            <div><label>机构联系人</label>
+              <input v-model.trim="cf.contactName" maxlength="30" placeholder="选填" /></div>
+          </div>
+          <div class="org-form-row">
+            <div><label>联系电话</label>
+              <input v-model.trim="cf.contactPhone" maxlength="20" placeholder="默认使用注册手机号" /></div>
+            <div><label>机构地址</label>
+              <input v-model.trim="cf.address" maxlength="80" placeholder="选填" /></div>
+          </div>
+          <label>资质 / 业务范围说明 *</label>
+          <textarea v-model.trim="cf.description" maxlength="500" rows="3"
+                    placeholder="救助范围、固定场地、合作宠物医院等，供管理员核验" required></textarea>
+          <p class="org-hint">📌 当前为演示平台，不接真实工商核验；提交后由管理员在「机构认证审核」中处理，结果在此查看。</p>
+          <div class="m-foot">
+            <button type="button" class="btn ghost" @click="showCert = false">取消</button>
+            <button class="btn" type="submit" :disabled="certBusy">{{ certBusy ? '提交中…' : '提交申请' }}</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <div v-if="viewer" class="img-viewer" @click="viewer = ''"><img :src="viewer" /></div>
+  </div>
+  <div v-else class="empty">加载中...</div>
+</template>
+
+<script setup>
+import { ref, computed, onMounted, watch } from 'vue'
+import { useRoute } from 'vue-router'
+import { useAuthStore } from '@/stores/auth'
+import { Profiles, OrgCert } from '@/api'
+import { ROLE } from '@/utils/labels'
+import EmptyState from '@/components/EmptyState.vue'
+import HealthCard from '@/components/HealthCard.vue'
+import { toast } from '@/utils/toast'
+
+const EMOJI = { 猫咪: '🐱', 狗狗: '🐶', 兔子: '🐰', 鸟类: '🐦', 爬宠: '🦎', 其他: '🐾' }
+const EMOJI_A = { cat: '🐱', dog: '🐶', other: '🐾' }
+const route = useRoute()
+const auth = useAuthStore()
+const d = ref(null)
+const tab = ref('posts')
+const opened = ref(null)
+const viewer = ref('')
+
+// 企业 / 机构认证（仅本人）
+const cert = ref(null)
+const showCert = ref(false)
+const certBusy = ref(false)
+const myPhone = ref('')
+const cf = ref({ orgName: '', licenseNo: '', contactName: '', contactPhone: '', address: '', description: '' })
+const certStatus = computed(() => cert.value?.status || (auth.orgVerified ? 'approved' : 'none'))
+
+const isMe = computed(() => !!auth.user && Number(auth.user.id) === Number(route.params.id))
+function fmtDate(s) { return s ? String(s).slice(0, 10) : '' }
+function fmtTime(s) { return s ? String(s).slice(0, 16) : '' }
+function toggle(p) { opened.value = opened.value === p.id ? null : p.id }
+
+async function loadCert() {
+  if (!isMe.value) { cert.value = null; return }
+  try {
+    const d = (await OrgCert.my()).data
+    cert.value = d.cert
+    myPhone.value = d.phone || ''
+    // 审核通过后同步登录态里的机构标识（发布权限由后端查库，这里只用于前端体验）
+    if (d.org_verified !== auth.orgVerified) await auth.me()
+  } catch { /* 统一提示 */ }
+}
+function openCert() {
+  cf.value = { orgName: cert.value?.org_name || '', licenseNo: cert.value?.license_no || '',
+               contactName: cert.value?.contact_name || '', contactPhone: cert.value?.contact_phone || myPhone.value || '',
+               address: cert.value?.address || '', description: cert.value?.description || '' }
+  showCert.value = true
+}
+async function submitCert() {
+  if (!cf.value.orgName || !cf.value.description) return
+  certBusy.value = true
+  try {
+    await OrgCert.apply(cf.value)
+    toast('认证申请已提交，等待管理员审核', 'ok')
+    showCert.value = false
+    await loadCert()
+  } catch { /* 统一提示 */ }
+  certBusy.value = false
+}
+
+async function load() {
+  d.value = null
+  opened.value = null
+  try { d.value = (await Profiles.get(route.params.id)).data }
+  catch { /* 统一提示 */ }
+}
+watch(() => route.params.id, () => { load(); loadCert() })
+onMounted(() => { load(); loadCert() })
+</script>

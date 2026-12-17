@@ -51,6 +51,26 @@ const POST_SELECT = `
     JOIN users u ON u.id = p.author_id
 `
 
+const COMMENT_SELECT = `
+  SELECT c.id, c.author_id, c.content, c.likes, c.created_at, u.name AS author_name
+    FROM post_comments c JOIN users u ON u.id = c.author_id
+`
+
+// 评论热度：点赞数 + 时间衰减
+// 新评论有新鲜度加成会短暂靠前；长时间无人点赞则随分母增大逐渐下沉，
+// 高赞评论因点赞权重长期留在上方，新评论与热评共同占据头部。
+function hotScore(c) {
+  const t = new Date(String(c.created_at).replace(' ', 'T')).getTime()
+  const ageHours = Math.max(0, (Date.now() - (isNaN(t) ? 0 : t)) / 3600000)
+  return (Number(c.likes || 0) * 6 + 2) / Math.pow(ageHours + 2, 1.2)
+}
+function sortComments(rows) {
+  return rows.sort((a, b) => hotScore(b) - hotScore(a) || b.id - a.id)
+}
+function commentsOf(postId) {
+  return sortComments(db.prepare(`${COMMENT_SELECT} WHERE c.post_id=? ORDER BY c.created_at DESC, c.id DESC LIMIT 100`).all(postId))
+}
+
 // ---------- 接口 ----------
 
 // 1. 分类卡片聚合：每个分类的帖子数/讨论热度/封面（取该分类讨论最高的帖子图）
@@ -110,12 +130,7 @@ router.get('/community/posts', (req, res) => {
 router.get('/community/posts/:id', (req, res) => {
   const post = db.prepare(`${POST_SELECT} WHERE p.id = ?`).get(req.params.id)
   if (!post) return res.status(404).json({ code: 404, message: '动态不存在' })
-  const comments = db.prepare(`
-    SELECT c.id, c.author_id, c.content, c.created_at, u.name AS author_name
-      FROM post_comments c JOIN users u ON u.id = c.author_id
-     WHERE c.post_id = ? ORDER BY c.created_at DESC, c.id DESC LIMIT 100
-  `).all(post.id)
-  res.json({ code: 0, message: 'ok', data: { post, comments } })
+  res.json({ code: 0, message: 'ok', data: { post, comments: commentsOf(post.id) } })
 })
 
 // 4. 发布动态（需登录 + 已实名；自动分类：标签优先，无标签时按图片识别）
@@ -162,25 +177,33 @@ router.post('/community/posts/:id/comments', authRequired, verifiedRequired('涉
   if (!post) return res.status(404).json({ code: 404, message: '动态不存在' })
   const info = db.prepare('INSERT INTO post_comments(post_id,author_id,content) VALUES(?,?,?)')
     .run(post.id, req.user.id, text)
-  const comment = db.prepare(`
-    SELECT c.id, c.author_id, c.content, c.created_at, u.name AS author_name
-      FROM post_comments c JOIN users u ON u.id = c.author_id WHERE c.id=?
-  `).get(info.lastInsertRowid)
-  res.json({ code: 0, message: 'ok', data: comment })
+  const comment = db.prepare(`${COMMENT_SELECT} WHERE c.id=?`).get(info.lastInsertRowid)
+  res.json({ code: 0, message: 'ok', data: { comment, comments: commentsOf(post.id) } })
 })
 
-// 7. 删除自己的评论（只有作者本人可删）
+// 7. 评论点赞 / 取消点赞（一人一赞，登录即可）
+router.post('/community/posts/:id/comments/:cid/like', authRequired, (req, res) => {
+  const c = db.prepare('SELECT id, post_id, likes FROM post_comments WHERE id=?').get(req.params.cid)
+  if (!c || c.post_id !== Number(req.params.id)) return res.status(404).json({ code: 404, message: '评论不存在' })
+  const exist = db.prepare('SELECT 1 FROM comment_likes WHERE comment_id=? AND user_id=?').get(c.id, req.user.id)
+  if (exist) {
+    db.prepare('DELETE FROM comment_likes WHERE comment_id=? AND user_id=?').run(c.id, req.user.id)
+    db.prepare('UPDATE post_comments SET likes=MAX(0, likes-1) WHERE id=?').run(c.id)
+  } else {
+    db.prepare('INSERT OR IGNORE INTO comment_likes(comment_id,user_id) VALUES(?,?)').run(c.id, req.user.id)
+    db.prepare('UPDATE post_comments SET likes=likes+1 WHERE id=?').run(c.id)
+  }
+  const row = db.prepare('SELECT likes FROM post_comments WHERE id=?').get(c.id)
+  res.json({ code: 0, message: 'ok', data: { likes: row.likes, liked: !exist } })
+})
+
+// 8. 删除自己的评论（只有作者本人可删）
 router.delete('/community/posts/:id/comments/:cid', authRequired, (req, res) => {
   const c = db.prepare('SELECT id, post_id, author_id FROM post_comments WHERE id=?').get(req.params.cid)
   if (!c || c.post_id !== Number(req.params.id)) return res.status(404).json({ code: 404, message: '评论不存在' })
   if (c.author_id !== req.user.id) return res.status(403).json({ code: 403, message: '只能删除自己的评论' })
   db.prepare('DELETE FROM post_comments WHERE id=?').run(c.id)
-  const comments = db.prepare(`
-    SELECT c.id, c.author_id, c.content, c.created_at, u.name AS author_name
-      FROM post_comments c JOIN users u ON u.id = c.author_id
-     WHERE c.post_id=? ORDER BY c.id
-  `).all(c.post_id)
-  res.json({ code: 0, message: '已删除', data: { comments } })
+  res.json({ code: 0, message: '已删除', data: { comments: commentsOf(c.post_id) } })
 })
 
 module.exports = router

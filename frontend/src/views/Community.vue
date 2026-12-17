@@ -7,12 +7,12 @@
       </button>
     </div>
 
-    <!-- 顶部横幅：默认显示当前分类代表图，悬停分类卡片时切换为该卡片完整图片 -->
-    <div class="banner">
-      <img v-if="bannerImg" :src="bannerImg" :key="bannerImg" alt="" />
+    <!-- 顶部横幅：左文案 + 右原图完整展示（按高度等比缩放，不放大不裁切），保证清晰且主体完整 -->
+    <div class="banner" :class="{ 'has-img': !!bannerImg }">
+      <img v-if="bannerImg" class="banner-main" :src="bannerImg" :key="bannerImg" alt="" :style="{ objectPosition: bannerPos }" />
       <span v-else class="banner-emoji">{{ EMOJI[activeCat] || '🐾' }}</span>
       <div class="banner-mask">
-        <span class="banner-title">{{ activeCat === '全部' ? '毛孩之家 · 流浪宠物社区' : (EMOJI[activeCat] || '🐾') + ' ' + activeCat + ' 专区' }}</span>
+        <span class="banner-title">{{ activeCat === '全部' ? '毛孩之家 · 宠物社区' : (EMOJI[activeCat] || '🐾') + ' ' + activeCat + ' 专区' }}</span>
         <span class="banner-sub">{{ bannerSub }}</span>
       </div>
     </div>
@@ -24,7 +24,7 @@
         @mouseenter="hoverCat = c" @mouseleave="hoverCat = null"
         @click="selectCat(c.category)"
       >
-        <img v-if="c.cover" :src="c.cover" :alt="c.category" loading="lazy" />
+        <img v-if="catCover(c)" :src="catCover(c)" :alt="c.category" loading="lazy" :style="{ objectPosition: catPos(c.category) }" />
         <span v-else class="cat-emoji">{{ EMOJI[c.category] }}</span>
         <div class="cat-mask">
           <div class="cat-name">{{ EMOJI[c.category] }} {{ c.category }}</div>
@@ -38,7 +38,7 @@
 
     <!-- 实名 / 登录提示 -->
     <div v-if="auth.isLoggedIn && !auth.verified" class="alert warn">
-      🛡️ 社区内容涉及流浪宠物的生命安全，发布前需要完成实名认证。
+      🛡️ 社区内容涉及动物的生命安全，发布前需要完成实名认证。
       <router-link to="/verify" class="btn sm">立即实名</router-link>
     </div>
     <div v-else-if="!auth.isLoggedIn" class="alert info">
@@ -65,7 +65,7 @@
           <p v-if="p.content" class="post-text">{{ p.content }}</p>
           <div class="post-meta">
             <span class="avatar">{{ p.author_name.slice(0, 1) }}</span>
-            <span>{{ p.author_name }}</span>
+            <router-link :to="'/users/' + p.author_id" class="prof-author">{{ p.author_name }}</router-link>
             <span class="muted">{{ fmtTime(p.created_at) }}</span>
             <span class="post-acts">
               <button class="act-btn" @click="toggle(p)">💬 {{ p.comments }}</button>
@@ -74,18 +74,25 @@
           </div>
           <!-- 评论区 -->
           <div v-if="openId === p.id" class="comments">
-            <div v-for="c in p._comments" :key="c.id" class="comment">
+            <div class="c-sort">🔥 按热度排序 · 新评论与高赞评论靠前，久无互动的评论会逐渐下沉</div>
+            <div v-for="(c, ci) in p._comments" :key="c.id" class="comment" :class="{ 'c-hot': ci === 0 && c.likes > 0 }">
               <span class="avatar">{{ c.author_name.slice(0, 1) }}</span>
               <div class="c-main">
                 <div class="c-name">
-                  {{ c.author_name }}
+                  <router-link :to="'/users/' + c.author_id" class="prof-author c-author">{{ c.author_name }}</router-link>
                   <span v-if="auth.user && auth.user.id === c.author_id" class="c-mine">我</span>
+                  <span v-if="ci === 0 && c.likes > 0" class="c-hot-tag">🔥 热门</span>
+                  <span v-else-if="isFresh(c)" class="c-new-tag">新</span>
                   <span class="muted">· {{ fmtTime(c.created_at) }}</span>
                 </div>
                 <p class="c-text">{{ c.content }}</p>
+                <div class="c-acts">
+                  <button type="button" class="c-like" :class="{ liked: !!cLiked[c.id] }" @click="likeComment(p, c)">
+                    {{ cLiked[c.id] ? '❤️' : '🤍' }} {{ c.likes || 0 }}
+                  </button>
+                  <button v-if="auth.user && auth.user.id === c.author_id" type="button" class="c-del-text" @click="askDel(p, c)">删除</button>
+                </div>
               </div>
-              <button v-if="auth.user && auth.user.id === c.author_id" type="button" class="c-del"
-                      title="删除我的评论" @click="delComment(p, c)">✕</button>
             </div>
             <div v-if="!(p._comments && p._comments.length)" class="muted small">还没有评论，来说点什么吧～</div>
             <div v-if="auth.isLoggedIn && auth.verified" class="comment-form">
@@ -177,6 +184,19 @@
       </div>
     </div>
 
+    <!-- 删除评论确认弹窗（页面居中） -->
+    <div v-if="delTarget" class="modal-mask" @click.self="delTarget = null">
+      <div class="modal confirm-modal">
+        <div class="confirm-ico">🗑️</div>
+        <h3>是否要删除该条评论</h3>
+        <p class="m-sub" style="margin:6px 0 0;color:var(--muted);font-size:13px">删除后不可恢复，请确认后再操作。</p>
+        <div class="m-foot">
+          <button type="button" class="btn ghost" @click="delTarget = null">取消</button>
+          <button type="button" class="btn" :disabled="deleting" @click="confirmDel">{{ deleting ? '删除中…' : '确认' }}</button>
+        </div>
+      </div>
+    </div>
+
     <!-- 大图查看 -->
     <div v-if="viewer" class="img-viewer" @click="viewer = ''">
       <img :src="viewer" />
@@ -193,6 +213,22 @@ import { toast } from '@/utils/toast'
 import Pagination from '@/components/Pagination.vue'
 
 const EMOJI = { 猫咪: '🐱', 狗狗: '🐶', 兔子: '🐰', 鸟类: '🐦', 爬宠: '🦎', 其他: '🐾' }
+// 社区分类卡片与横幅的固定背景图（有则优先展示）
+const CAT_COVER = {
+  猫咪: '/uploads/community-cat.jpg',
+  狗狗: '/uploads/community-dog.jpg',
+  兔子: '/uploads/community-rabbit.jpg'
+}
+const catCover = (c) => (c && (CAT_COVER[c.category] || c.cover)) || null
+// 各分类封面的取景焦点（让猫群 / 柯基 / 兔子在卡片里表达完整）
+const CAT_POS = { 猫咪: '50% 78%', 狗狗: '50% 38%', 兔子: '50% 58%' }
+const catPos = (cat) => CAT_POS[cat] || '50% 50%'
+// 横幅大图的取景焦点（横幅更宽，焦点与卡片略有不同）
+const BANNER_POS = { 猫咪: '50% 50%', 狗狗: '50% 32%', 兔子: '50% 38%' }
+const bannerPos = computed(() => {
+  const cat = hoverCat.value?.category || (activeCat.value === '全部' ? catList.value[0]?.category : activeCat.value)
+  return BANNER_POS[cat] || '50% 50%'
+})
 
 const auth = useAuthStore()
 const router = useRouter()
@@ -207,6 +243,9 @@ const hoverCat = ref(null)
 const openId = ref(null)
 const cTexts = ref({})
 const likedSet = ref({})
+const cLiked = ref({})
+const delTarget = ref(null)
+const deleting = ref(false)
 const showPublish = ref(false)
 const uploading = ref(false)
 const drag = ref(false)
@@ -233,9 +272,9 @@ function quickTag(t) {
   form.value.tags = (cur + ' #' + t).replace(/\s*$/, '')
 }
 const bannerImg = computed(() => {
-  if (hoverCat.value?.cover) return hoverCat.value.cover
-  if (activeCat.value === '全部') return catList.value[0]?.cover || null
-  return catInfo(activeCat.value)?.cover || null
+  if (hoverCat.value) return catCover(hoverCat.value)
+  if (activeCat.value === '全部') return catCover(catList.value[0])
+  return catCover(catInfo(activeCat.value))
 })
 
 function openViewer(url) { if (url) viewer.value = url }
@@ -295,22 +334,41 @@ async function doLike(p) {
     likedSet.value[p.id] = true
   } catch (e) { /* 错误提示由请求封装统一处理 */ }
 }
-async function delComment(p, c) {
-  if (!window.confirm('确定删除这条评论吗？')) return
+function isFresh(c) {
+  const t = new Date(String(c.created_at).replace(' ', 'T')).getTime()
+  return !isNaN(t) && (Date.now() - t) < 30 * 60 * 1000
+}
+async function likeComment(p, c) {
+  if (!auth.isLoggedIn) { router.push('/login'); return }
+  try {
+    const d = (await Community.likeComment(p.id, c.id)).data
+    cLiked.value[c.id] = d.liked
+    // 点赞会改变热度，重新取一次以按新分数排序
+    const fresh = (await Community.post(p.id)).data
+    p._comments = fresh.comments
+    p.comments = fresh.comments.length
+  } catch { /* 统一提示 */ }
+}
+function askDel(p, c) { delTarget.value = { p, c } }
+async function confirmDel() {
+  const { p, c } = delTarget.value || {}
+  if (!p || !c) return
+  deleting.value = true
   try {
     const d = (await Community.delComment(p.id, c.id)).data
     p._comments = d.comments
     p.comments = d.comments.length
+    delTarget.value = null
     toast('评论已删除', 'ok')
   } catch { /* 统一提示 */ }
+  deleting.value = false
 }
 async function doComment(p) {
   const text = (cTexts.value[p.id] || '').trim()
   if (!text) return
   try {
-    await Community.comment(p.id, { content: text })
+    const d = (await Community.comment(p.id, { content: text })).data
     cTexts.value[p.id] = ''
-    const d = (await Community.post(p.id)).data
     p._comments = d.comments
     p.comments = d.comments.length
   } catch { /* 统一提示 */ }

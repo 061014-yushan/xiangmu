@@ -2,7 +2,7 @@
   <div class="auth-wrap"><div class="card auth-card">
     <div class="logo-big">🐾</div>
     <h1>毛孩之家</h1>
-    <p class="sub">社区流浪宠物救助与领养 · 让每一次救助都被记录</p>
+    <p class="sub">宠物救助与领养平台 · 让每一次救助都被记录</p>
     <form @submit.prevent="onLogin">
       <label>用户名</label><input v-model="f.username" autocomplete="username" placeholder="请输入用户名" />
       <label>密码</label><input v-model="f.password" type="password" autocomplete="current-password" placeholder="请输入密码" />
