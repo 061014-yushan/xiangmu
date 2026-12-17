@@ -11,6 +11,9 @@ frontend/dist/
 backend/.env
 backend/.env.local
 
+# 旧版数据库目录（已迁移至 backend/dbdata，废弃残留不入库）
+backend/data/
+
 # SQLite 运行时临时文件（app.db 演示数据库本身入库）
 backend/dbdata/*.db-shm
 backend/dbdata/*.db-wal
