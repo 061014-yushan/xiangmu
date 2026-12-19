@@ -9,7 +9,7 @@
 |---|---|
 | 前端 | Vue 3 + Vite + Vue Router + Pinia + Axios，响应式 |
 | 后端 | Node.js + Express + JWT（jsonwebtoken）+ bcryptjs |
-| 数据库 | SQLite（better-sqlite3），含主键、外键、联合索引与部分唯一索引 |
+| 数据库 | SQLite（Node 内置 node:sqlite），含主键、外键、联合索引与部分唯一索引 |
 
 ## 功能
 
@@ -84,7 +84,7 @@ npm start                    # node backend/server.js，单端口同时提供 /a
 ```
 
 - 部署为**单端口 HTTP 服务**：Express 监听 `PORT`（绑定 `0.0.0.0`），`/api/*` 走接口，其余请求回退到 `frontend/dist/index.html`。
-- 环境变量见 `backend/.env.example`（`PORT`、`JWT_SECRET`）。数据库文件随应用保存在 `backend/data/`。
+- 环境变量见 `backend/.env.example`（`PORT`、`JWT_SECRET`）。数据库文件随应用保存在 `backend/dbdata/app.db`。
 
 ## 测试账号
 
@@ -100,3 +100,11 @@ npm start                    # node backend/server.js，单端口同时提供 /a
 ## 主要接口
 
 共 21 个核心 REST 接口，另有社区、毛孩日记、爱心活动、个人主页等迭代接口；统一响应 `{ code, message, data }`，分页参数 `page` / `pageSize`。详见 `docs/接口清单与页面结构.md`。
+
+## Supabase 线上部署
+
+线上 API 由 Supabase Edge Function `api` 提供（单文件源码：`supabase/functions/api/index.ts`），图片存放于 Storage 公开桶 `files/uploads/`，接口与本地 Express 后端完全对齐。
+部署步骤、自检命令与前端上线方式见 [`docs/Supabase部署说明.md`](docs/Supabase部署说明.md)。
+
+- API 基地址：`https://xvniexajqbvmywtkqtqo.supabase.co/functions/v1/api`
+- 前端单独部署时设置 `VITE_API_BASE_URL=https://xvniexajqbvmywtkqtqo.supabase.co/functions/v1`（示例见 `frontend/.env.production.example`）

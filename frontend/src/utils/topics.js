@@ -1,4 +1,6 @@
 // 救助类别（专题）与领养方式 的统一文案 / 样式配置
+import { assetUrl } from './assets'
+
 export const TOPICS = {
   stray: {
     key: 'stray', label: '街角守望', ico: '🐕', cls: 'stray',
@@ -14,7 +16,7 @@ export const TOPICS = {
   },
   exotic: {
     key: 'exotic', label: '异宠守护', ico: '🦎', cls: 'exotic',
-    image: '/uploads/topic-exotic.jpg',
+    image: assetUrl('/uploads/topic-exotic.jpg'),
     short: '守宫 / 卡皮 / 爬宠',
     desc: '守宫缺钙、卡皮巴拉、蜥蜴、鹦鹉等特别伙伴的救助与守护',
     examples: '守宫 · 卡皮巴拉 · 蜥蜴 · 鹦鹉'

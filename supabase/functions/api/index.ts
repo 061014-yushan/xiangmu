@@ -1,0 +1,1602 @@
+// ============================================================================
+// 毛孩之家 · 社区宠物救助与领养平台 —— Supabase Edge Function: api
+// ----------------------------------------------------------------------------
+// 与本地 Express 后端（backend/）接口完全对齐的单文件 Deno 版本：
+//   · 数据库：Supabase PostgREST（/rest/v1）service 角色访问
+//   · 图片：Supabase Storage 公开桶（默认 files/uploads/xxx），
+//           /upload 上传后返回可公网访问的绝对地址；
+//           读取数据时把历史 /uploads/xxx 相对路径统一转成存储公网地址
+//   · 鉴权：应用自己的 HS256 JWT（与本地后端一致的 7 天有效期）
+//   · 路由：/health、/animals、/updates、/activities、/community、/users、
+//           /applications、/followups、/stats、/org-cert、/rescue-records、
+//           /videos、/upload、/auth
+//
+// 部署（任选其一）：
+//   1) Supabase Dashboard → Edge Functions → 选中 api → 粘贴本文件全文 → Deploy
+//      （务必保持 Enforce JWT verification / verify_jwt 为关闭状态）
+//   2) 安装 Supabase CLI 后：
+//        supabase functions deploy api --project-ref <project-ref> --no-verify-jwt
+//
+// 环境变量（Supabase 托管环境自动注入，无需手填）：
+//   SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY（或 SUPABASE_SECRET_KEY）
+// 可选：
+//   APP_JWT_SECRET   自定义 JWT 签名密钥（不设置则使用文件内默认值）
+//   STORAGE_BUCKET   图片存储桶，默认 files
+// ============================================================================
+import bcrypt from 'npm:bcryptjs@2.4.3'
+
+const SUPABASE_URL = (Deno.env.get('SUPABASE_URL') || 'https://xvniexajqbvmywtkqtqo.supabase.co').replace(/\/+$/, '')
+const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || Deno.env.get('SUPABASE_SECRET_KEY') || Deno.env.get('SB_SECRET_KEY') || ''
+const JWT_SECRET = Deno.env.get('APP_JWT_SECRET') || 'straypet_dev_secret_change_me'
+const STORAGE_BUCKET = Deno.env.get('STORAGE_BUCKET') || 'files'
+const PUBLIC_UPLOAD_PREFIX = `${SUPABASE_URL}/storage/v1/object/public/${STORAGE_BUCKET}/uploads/`
+const MAX_UPLOAD_BYTES = 5 * 1024 * 1024
+
+// ---------------------------------------------------------------------------
+// 通用工具
+// ---------------------------------------------------------------------------
+class HttpError extends Error {
+  status: number
+  extra?: Record<string, unknown>
+  constructor(status: number, message: string, extra?: Record<string, unknown>) {
+    super(message)
+    this.status = status
+    this.extra = extra
+  }
+}
+
+function ok(data?: unknown, message = 'ok') {
+  return data === undefined ? { code: 0, message } : { code: 0, message, data }
+}
+
+const pad2 = (n: number) => String(n).padStart(2, '0')
+// 统一使用北京时间（与 Supabase 表默认值 now()+08:00、本地 SQLite localtime 一致）
+function fmtCn(d: Date): string {
+  const t = new Date(d.getTime() + 8 * 3600 * 1000)
+  return `${t.getUTCFullYear()}-${pad2(t.getUTCMonth() + 1)}-${pad2(t.getUTCDate())} ${pad2(t.getUTCHours())}:${pad2(t.getUTCMinutes())}:${pad2(t.getUTCSeconds())}`
+}
+const now = () => fmtCn(new Date())
+const today = () => now().slice(0, 10)
+const addDays = (n: number) => fmtCn(new Date(Date.now() + n * 86400000)).slice(0, 10)
+const cnDate = (offsetDays = 0) => fmtCn(new Date(Date.now() + offsetDays * 86400000)).slice(0, 10)
+function parseCnTime(s: unknown): number {
+  const str = String(s || '')
+  if (!str) return NaN
+  const iso = str.includes('T') ? str : str.replace(' ', 'T')
+  return new Date(iso.length <= 10 ? iso + 'T00:00:00+08:00' : iso + '+08:00').getTime()
+}
+
+// 关键词 → PostgREST 逻辑表达式里的 ilike 值（双引号包裹，避免逗号/括号破坏语法）
+function oq(kw: unknown): string {
+  return `"*${String(kw ?? '').replace(/["\\]/g, ' ')}*"`
+}
+
+// 18 位身份证号校验：格式 + 末位校验码（GB 11643-1999）
+function validIdCard(id: string): boolean {
+  if (!/^\d{17}[\dXx]$/.test(id)) return false
+  const w = [7, 9, 10, 5, 8, 4, 2, 1, 6, 3, 7, 9, 10, 5, 8, 4, 2]
+  const codes = '10X98765432'
+  let sum = 0
+  for (let i = 0; i < 17; i++) sum += Number(id[i]) * w[i]
+  return codes[sum % 11] === id[17].toUpperCase()
+}
+
+// ---------------------------------------------------------------------------
+// 图片地址处理
+// ---------------------------------------------------------------------------
+function uploadUrl(path: unknown): unknown {
+  if (typeof path !== 'string' || !path) return path
+  if (/^https?:\/\//i.test(path)) return path
+  if (path.startsWith('/uploads/')) return PUBLIC_UPLOAD_PREFIX + path.slice('/uploads/'.length)
+  return path
+}
+// 严格校验：只能是本平台上传的图片（兼容相对路径 / 存储公网地址），存为 /uploads/xxx
+function ownUploadPath(v: unknown): string | null {
+  const s = String(v ?? '')
+  if (s.startsWith('/uploads/')) return s
+  if (s.startsWith(PUBLIC_UPLOAD_PREFIX)) return '/uploads/' + s.slice(PUBLIC_UPLOAD_PREFIX.length)
+  return null
+}
+// 宽松处理：任意字符串都保留，存储地址转回相对路径
+function lenientImage(v: unknown): string | null {
+  const s = String(v ?? '').trim()
+  if (!s) return null
+  return ownUploadPath(s) ?? s
+}
+const IMG_STRING_KEYS = new Set(['cover_image', 'image_path', 'animal_cover', 'cover'])
+// 输出前递归把图片字段统一转为可公网访问的绝对地址
+function absUrlDeep(v: any): any {
+  if (Array.isArray(v)) return v.map(absUrlDeep)
+  if (v && typeof v === 'object') {
+    const o: Record<string, any> = {}
+    for (const [k, val] of Object.entries(v)) {
+      if (IMG_STRING_KEYS.has(k) && typeof val === 'string') o[k] = uploadUrl(val)
+      else if (k === 'cover_images' && typeof val === 'string') {
+        o[k] = val.split(',').map((s) => s.trim()).filter(Boolean).map((s) => uploadUrl(s)).join(',')
+      } else if (k === 'covers' && Array.isArray(val)) o[k] = val.map((s) => uploadUrl(s))
+      else o[k] = absUrlDeep(val)
+    }
+    return o
+  }
+  return v
+}
+
+// ---------------------------------------------------------------------------
+// PostgREST 数据访问层
+// ---------------------------------------------------------------------------
+type Query = Record<string, string | number | boolean | null | undefined>
+
+function restHeaders(extra: Record<string, string> = {}): Record<string, string> {
+  return {
+    apikey: SERVICE_KEY,
+    Authorization: `Bearer ${SERVICE_KEY}`,
+    Accept: 'application/json',
+    ...extra
+  }
+}
+
+function restUrl(table: string, query: Query = {}): string {
+  const qs = new URLSearchParams()
+  for (const [k, v] of Object.entries(query)) {
+    if (v === undefined || v === null || v === '') continue
+    qs.append(k, String(v))
+  }
+  const s = qs.toString()
+  return `${SUPABASE_URL}/rest/v1/${table}${s ? '?' + s : ''}`
+}
+
+async function restFetch(table: string, query: Query, init: RequestInit = {}): Promise<Response> {
+  const res = await fetch(restUrl(table, query), init)
+  if (!res.ok) {
+    const text = await res.text().catch(() => '')
+    console.error(`[db] ${init.method || 'GET'} ${table} -> ${res.status} ${text.slice(0, 400)}`)
+    throw new HttpError(500, '服务器错误')
+  }
+  return res
+}
+
+async function dbSelect<T = any>(table: string, query: Query = {}): Promise<T[]> {
+  const res = await restFetch(table, query, { headers: restHeaders() })
+  return (await res.json()) as T[]
+}
+
+async function dbCount(table: string, query: Query = {}): Promise<number> {
+  const res = await restFetch(table, { ...query, select: '*', limit: 1 }, { headers: restHeaders({ Prefer: 'count=exact' }) })
+  const cr = res.headers.get('content-range') || ''
+  const total = parseInt(cr.split('/')[1] || '0', 10)
+  try { await res.body?.cancel() } catch { /* ignore */ }
+  return Number.isFinite(total) ? total : 0
+}
+
+async function dbInsert<T = any>(table: string, rows: Record<string, unknown> | Record<string, unknown>[], select = '*'): Promise<T[]> {
+  const res = await restFetch(table, { select }, {
+    method: 'POST',
+    headers: restHeaders({ 'Content-Type': 'application/json', Prefer: 'return=representation' }),
+    body: JSON.stringify(rows)
+  })
+  return (await res.json()) as T[]
+}
+
+async function dbUpdate<T = any>(table: string, query: Query, patch: Record<string, unknown>, select = '*'): Promise<T[]> {
+  const res = await restFetch(table, { ...query, select }, {
+    method: 'PATCH',
+    headers: restHeaders({ 'Content-Type': 'application/json', Prefer: 'return=representation' }),
+    body: JSON.stringify(patch)
+  })
+  return (await res.json()) as T[]
+}
+
+async function dbDelete(table: string, query: Query): Promise<void> {
+  await restFetch(table, query, { method: 'DELETE', headers: restHeaders({ Prefer: 'return=minimal' }) })
+}
+
+const inList = (ids: Array<number | string>) => `in.(${ids.join(',')})`
+
+async function getUsersByIds(ids: Array<number | null | undefined>): Promise<Map<number, any>> {
+  const uniq = [...new Set(ids.filter((x): x is number => x !== null && x !== undefined && !Number.isNaN(Number(x))).map(Number))]
+  if (!uniq.length) return new Map()
+  const rows = await dbSelect('users', { select: 'id,username,name,phone,role,verified,org_verified,org_name', id: inList(uniq) })
+  return new Map(rows.map((r) => [Number(r.id), r]))
+}
+async function getAnimalsByIds(ids: Array<number | null | undefined>): Promise<Map<number, any>> {
+  const uniq = [...new Set(ids.filter((x): x is number => x !== null && x !== undefined && !Number.isNaN(Number(x))).map(Number))]
+  if (!uniq.length) return new Map()
+  const rows = await dbSelect('animals', { select: 'id,name,type,cover_image,topic,status', id: inList(uniq) })
+  return new Map(rows.map((r) => [Number(r.id), r]))
+}
+
+// ---------------------------------------------------------------------------
+// JWT（HS256，Web Crypto 实现，不依赖第三方库）
+// ---------------------------------------------------------------------------
+const enc = new TextEncoder()
+const dec = new TextDecoder()
+function b64url(bytes: Uint8Array): string {
+  let bin = ''
+  for (const b of bytes) bin += String.fromCharCode(b)
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '')
+}
+function b64urlDecode(s: string): Uint8Array<ArrayBuffer> {
+  const padLen = (4 - (s.length % 4)) % 4
+  const bin = atob(s.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat(padLen))
+  const out = new Uint8Array(new ArrayBuffer(bin.length))
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i)
+  return out
+}
+let hmacKeyPromise: Promise<CryptoKey> | null = null
+function hmacKey(): Promise<CryptoKey> {
+  if (!hmacKeyPromise) {
+    hmacKeyPromise = crypto.subtle.importKey('raw', enc.encode(JWT_SECRET), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify'])
+  }
+  return hmacKeyPromise
+}
+async function signToken(user: { id: number; username: string; role: string }): Promise<string> {
+  const iat = Math.floor(Date.now() / 1000)
+  const header = b64url(enc.encode(JSON.stringify({ alg: 'HS256', typ: 'JWT' })))
+  const payload = b64url(enc.encode(JSON.stringify({ id: user.id, username: user.username, role: user.role, iat, exp: iat + 7 * 86400 })))
+  const data = `${header}.${payload}`
+  const sig = new Uint8Array(await crypto.subtle.sign('HMAC', await hmacKey(), enc.encode(data)))
+  return `${data}.${b64url(sig)}`
+}
+async function verifyToken(token: string): Promise<any> {
+  const parts = token.split('.')
+  if (parts.length !== 3) throw new Error('bad token')
+  const [h, p, s] = parts
+  const good = await crypto.subtle.verify('HMAC', await hmacKey(), b64urlDecode(s), enc.encode(`${h}.${p}`))
+  if (!good) throw new Error('bad signature')
+  const payload = JSON.parse(dec.decode(b64urlDecode(p)))
+  if (payload.exp && Number(payload.exp) * 1000 < Date.now()) throw new Error('expired')
+  return payload
+}
+
+interface AuthUser { id: number; username: string; role: string }
+
+async function requireAuth(req: Request): Promise<AuthUser> {
+  const h = req.headers.get('authorization') || ''
+  const token = h.startsWith('Bearer ') ? h.slice(7).trim() : ''
+  if (!token) throw new HttpError(401, '未登录')
+  try {
+    const p = await verifyToken(token)
+    return { id: Number(p.id), username: String(p.username || ''), role: String(p.role || 'user') }
+  } catch {
+    throw new HttpError(401, '登录已过期，请重新登录')
+  }
+}
+function requireRole(u: AuthUser, ...roles: string[]) {
+  if (!roles.includes(u.role)) throw new HttpError(403, '无权限执行该操作')
+}
+async function requireVerified(u: AuthUser, msg = '涉及宠物安全，请先完成实名认证') {
+  const rows = await dbSelect('users', { select: 'verified', id: `eq.${u.id}`, limit: 1 })
+  if (!rows[0] || !rows[0].verified) throw new HttpError(403, msg, { needVerify: true })
+}
+
+// ---------------------------------------------------------------------------
+// 业务常量
+// ---------------------------------------------------------------------------
+const TOPICS = ['stray', 'home', 'exotic']
+const ADOPTION_TYPES = ['stray', 'transfer']
+const RESCUE_STATUS = ['接回救助', '隔离观察', '治疗中', '康复中', '待领养', '已领养']
+const CATEGORIES = ['猫咪', '狗狗', '兔子', '鸟类', '爬宠', '其他']
+const TAG_RULES: Array<{ category: string; words: string[] }> = [
+  { category: '猫咪', words: ['猫', '橘猫', '狸花', '英短', '缅因', '布偶', '三花', '奶牛猫', '小奶猫'] },
+  { category: '狗狗', words: ['狗', '柴犬', '柯基', '金毛', '泰迪', '边牧', '哈士奇', '萨摩耶', '中华田园犬', '小奶狗'] },
+  { category: '兔子', words: ['兔', '垂耳兔', '侏儒兔', '垂耳'] },
+  { category: '鸟类', words: ['鸟', '鹦鹉', '玄凤', '虎皮', '鸽子', '画眉', '文鸟'] },
+  { category: '爬宠', words: ['蛇', '龟', '蜥蜴', '守宫', '变色龙', '鬃狮', '陆龟', '乌龟'] }
+]
+const VIDEO_TOPICS = [
+  { label: '猫呕吐 / 腹泻', kw: '猫咪 呕吐 拉稀 怎么办' },
+  { label: '狗狗感冒发烧', kw: '狗狗 感冒 发烧 症状 处理' },
+  { label: '外伤出血止血', kw: '宠物 外伤 出血 止血 包扎' },
+  { label: '误食 / 中毒', kw: '狗狗 误食 中毒 急救' },
+  { label: '中暑急救', kw: '宠物 中暑 急救' },
+  { label: '骨折 / 摔伤', kw: '猫 摔伤 骨折 应急处理' },
+  { label: '兔子胀气 / 拉稀', kw: '兔子 胀气 拉稀 怎么办' },
+  { label: '守宫缺钙', kw: '守宫 缺钙 补钙' },
+  { label: '幼猫幼犬护理', kw: '幼猫 幼犬 护理 注意事项' },
+  { label: '喂药技巧', kw: '猫咪 喂药 技巧' }
+]
+
+// ===========================================================================
+// 路由处理函数
+// ===========================================================================
+interface Ctx {
+  req: Request
+  url: URL
+  query: Record<string, string>
+  params: Record<string, string>
+  body: () => Promise<any>
+}
+
+// ------------------------------- 健康检查 / 首页 -------------------------------
+function handleRoot() {
+  return ok({
+    name: '毛孩之家 · 社区宠物救助与领养平台 API',
+    version: '2.0.0',
+    time: now(),
+    storageBucket: STORAGE_BUCKET,
+    endpoints: ['/health', '/animals', '/animals/meta/summary', '/applications/mine', '/followups', '/stats/overview',
+      '/community/categories', '/community/posts', '/updates', '/activities', '/users/:id/profile', '/org-cert/my',
+      '/rescue-records', '/videos/topics', '/videos/search', '/upload', '/auth/login']
+  }, '毛孩之家 API 运行中')
+}
+
+// ---------------------------------- 认证 ----------------------------------
+async function handleRegister(ctx: Ctx) {
+  const { username, password, name, phone, role, realName, idCard } = (await ctx.body()) || {}
+  if (!username || !password || !name) throw new HttpError(422, '用户名 / 密码 / 姓名必填')
+  if (String(password).length < 6) throw new HttpError(422, '密码至少 6 位')
+  const ph = String(phone || '').trim()
+  if (!ph) throw new HttpError(422, '手机号必填（用于救助联系）')
+  if (!/^1[3-9]\d{9}$/.test(ph)) throw new HttpError(422, '手机号格式不正确')
+  const r = role === 'volunteer' ? 'volunteer' : 'user'
+  const uname = String(username)
+  const exist = await dbSelect('users', { select: 'id', username: `eq.${uname}`, limit: 1 })
+  if (exist.length) throw new HttpError(409, '用户名已存在')
+
+  const rn = String(realName || '').trim()
+  const ic = String(idCard || '').trim()
+  const hasIdentity = !!rn && !!ic
+  if (hasIdentity) {
+    if (rn.length < 2 || rn.length > 30) throw new HttpError(422, '真实姓名长度不正确')
+    if (!validIdCard(ic)) throw new HttpError(422, '身份证号格式不正确')
+  }
+  let verifiedUser: any = null
+  if (ic) {
+    const dup = await dbSelect('users', { select: 'real_name', id_card: `eq.${ic}`, verified: 'eq.1', order: 'id.asc', limit: 1 })
+    verifiedUser = dup[0] || null
+  }
+  const finalRealName = verifiedUser ? verifiedUser.real_name : (rn || null)
+  const verified = hasIdentity ? 1 : 0
+
+  const [user] = await dbInsert('users', {
+    username: uname,
+    password_hash: bcrypt.hashSync(String(password), 10),
+    name: String(name),
+    role: r,
+    phone: ph,
+    real_name: finalRealName,
+    id_card: ic || null,
+    verified,
+    verified_at: verified ? now() : null
+  }, 'id,username,name,role,verified,org_verified,org_name')
+  user.verified = !!user.verified
+  user.org_verified = !!user.org_verified
+  const token = await signToken({ id: Number(user.id), username: user.username, role: user.role })
+  return ok({ token, user }, verifiedUser ? '该身份已实名，已自动同步，无需重复认证' : 'ok')
+}
+
+async function handleLogin(ctx: Ctx) {
+  const { username, password } = (await ctx.body()) || {}
+  const rows = await dbSelect('users', { username: `eq.${String(username || '')}`, limit: 1 })
+  const u = rows[0]
+  if (!u || !bcrypt.compareSync(String(password || ''), u.password_hash)) throw new HttpError(401, '用户不存在或密码错误')
+  if (u.disabled) throw new HttpError(403, '账号已被禁用')
+  const pub = {
+    id: u.id, username: u.username, name: u.name, role: u.role,
+    verified: !!u.verified, org_verified: !!u.org_verified, org_name: u.org_name || null
+  }
+  const token = await signToken({ id: Number(u.id), username: u.username, role: u.role })
+  return ok({ token, user: pub })
+}
+
+async function handleMe(ctx: Ctx) {
+  const u = await requireAuth(ctx.req)
+  const rows = await dbSelect('users', {
+    select: 'id,username,name,role,phone,verified,verified_at,org_verified,org_name', id: `eq.${u.id}`, limit: 1
+  })
+  if (!rows[0]) throw new HttpError(401, '用户不存在')
+  const row = rows[0]
+  row.verified = !!row.verified
+  row.org_verified = !!row.org_verified
+  return ok(row)
+}
+
+async function handleVerify(ctx: Ctx) {
+  const u = await requireAuth(ctx.req)
+  const { realName, idCard } = (await ctx.body()) || {}
+  const rn = String(realName || '').trim()
+  const ic = String(idCard || '').trim()
+  if (!rn) throw new HttpError(422, '请填写真实姓名')
+  if (rn.length < 2 || rn.length > 30) throw new HttpError(422, '真实姓名长度不正确')
+  if (!validIdCard(ic)) throw new HttpError(422, '身份证号格式不正确')
+
+  const me = (await dbSelect('users', { select: 'id,verified', id: `eq.${u.id}`, limit: 1 }))[0]
+  if (!me) throw new HttpError(401, '用户不存在')
+  if (me.verified) throw new HttpError(409, '你已完成实名认证')
+
+  const dup = (await dbSelect('users', { select: 'real_name', id_card: `eq.${ic}`, verified: 'eq.1', id: `neq.${u.id}`, limit: 1 }))[0]
+  const ts = now()
+  if (dup) {
+    await dbUpdate('users', { id: `eq.${u.id}` }, { real_name: dup.real_name, id_card: ic, verified: 1, verified_at: ts }, 'id')
+    return ok({ verified: true, reused: true }, '该身份已完成实名认证，已自动同步，无需重复认证')
+  }
+  await dbUpdate('users', { id: `eq.${u.id}` }, { real_name: rn, id_card: ic, verified: 1, verified_at: ts }, 'id')
+  return ok({ verified: true }, '实名认证通过')
+}
+
+// ---------------------------------- 动物档案 ----------------------------------
+async function handleAnimalList(ctx: Ctx) {
+  const q = ctx.query
+  const p = Math.max(1, parseInt(q.page) || 1)
+  const ps = Math.max(1, Math.min(parseInt(q.pageSize) || 10, 50))
+  const where: Query = {}
+  if (q.status === 'all') { /* 管理端查看全部（含已结案） */ }
+  else if (q.status) where.status = `eq.${q.status}`
+  else where.status = 'neq.closed'
+  if (q.type) where.type = `eq.${q.type}`
+  if (q.topic && TOPICS.includes(q.topic)) where.topic = `eq.${q.topic}`
+  if (q.adoption_type && ADOPTION_TYPES.includes(q.adoption_type)) where.adoption_type = `eq.${q.adoption_type}`
+  if (q.keyword) {
+    const v = oq(q.keyword)
+    where.or = `(name.ilike.${v},description.ilike.${v},found_location.ilike.${v})`
+  }
+  const total = await dbCount('animals', where)
+  const list = await dbSelect('animals', {
+    ...where,
+    select: 'id,name,type,status,found_location,found_at,description,health_note,vaccinated,neutered,cover_image,topic,adoption_type,transfer_contact',
+    order: 'id.desc', limit: ps, offset: (p - 1) * ps
+  })
+  if (list.length) {
+    const apps = await dbSelect('adoption_applications', {
+      select: 'animal_id', animal_id: inList(list.map((a) => a.id)), status: 'eq.pending'
+    })
+    const cnt = new Map<number, number>()
+    for (const a of apps) cnt.set(Number(a.animal_id), (cnt.get(Number(a.animal_id)) || 0) + 1)
+    for (const a of list) a.pending_count = cnt.get(Number(a.id)) || 0
+  }
+  return ok({ list, total, page: p, pageSize: ps })
+}
+
+async function handleAnimalSummary() {
+  const rows = await dbSelect('animals', { select: 'topic,adoption_type', status: 'neq.closed' })
+  const topics: Record<string, number> = Object.fromEntries(TOPICS.map((t) => [t, 0]))
+  const adoption: Record<string, number> = Object.fromEntries(ADOPTION_TYPES.map((t) => [t, 0]))
+  for (const r of rows) {
+    topics[r.topic] = (topics[r.topic] || 0) + 1
+    adoption[r.adoption_type] = (adoption[r.adoption_type] || 0) + 1
+  }
+  return ok({ topics, adoption })
+}
+
+async function handleAnimalDetail(ctx: Ctx) {
+  const id = parseInt(ctx.params.id)
+  const a = (await dbSelect('animals', { id: `eq.${id}`, limit: 1 }))[0]
+  if (!a) throw new HttpError(404, '动物不存在')
+  const records = await dbSelect('rescue_records', {
+    select: 'id,action,description,image_path,created_at,rescuer_id', animal_id: `eq.${id}`, order: 'created_at.desc'
+  })
+  const umap = await getUsersByIds(records.map((r) => r.rescuer_id))
+  const timeline = records.map((r) => ({
+    id: r.id, action: r.action, description: r.description, image_path: r.image_path,
+    created_at: r.created_at, rescuer: umap.get(Number(r.rescuer_id))?.name ?? null
+  }))
+  const pendingCount = await dbCount('adoption_applications', { animal_id: `eq.${id}`, status: 'eq.pending' })
+  const last = (await dbSelect('followups', {
+    select: 'due_date,done_date,result', animal_id: `eq.${id}`, order: 'id.desc', limit: 1
+  }))[0]
+  const data: Record<string, unknown> = { ...a, timeline, pendingCount }
+  if (last) data.lastFollowup = last
+  return ok(data)
+}
+
+async function handleAnimalCreate(ctx: Ctx) {
+  const u = await requireAuth(ctx.req)
+  requireRole(u, 'admin')
+  const b = (await ctx.body()) || {}
+  const { name, type, status, found_location, found_at, description, health_note, vaccinated, neutered, cover_image,
+    topic, adoption_type, transfer_contact } = b
+  if (!name || !type) throw new HttpError(422, '名称和类型必填')
+  const tp = TOPICS.includes(topic) ? topic : 'stray'
+  const at = ADOPTION_TYPES.includes(adoption_type) ? adoption_type : 'stray'
+  const [row] = await dbInsert('animals', {
+    name: String(name), type: String(type), status: status || 'observed',
+    found_location: found_location || null, found_at: found_at || null,
+    description: description || null, health_note: health_note || null,
+    vaccinated: vaccinated ? 1 : 0, neutered: neutered ? 1 : 0,
+    cover_image: lenientImage(cover_image), created_by: u.id,
+    topic: tp, adoption_type: at,
+    transfer_contact: at === 'transfer' ? (String(transfer_contact || '').trim().slice(0, 80) || null) : null
+  })
+  return ok(row)
+}
+
+async function handleAnimalUpdate(ctx: Ctx) {
+  const u = await requireAuth(ctx.req)
+  requireRole(u, 'admin')
+  const id = parseInt(ctx.params.id)
+  const a = (await dbSelect('animals', { id: `eq.${id}`, limit: 1 }))[0]
+  if (!a) throw new HttpError(404, '动物不存在')
+  const b = (await ctx.body()) || {}
+  const tp = TOPICS.includes(b.topic) ? b.topic : a.topic
+  const at = ADOPTION_TYPES.includes(b.adoption_type) ? b.adoption_type : a.adoption_type
+  const contact = at === 'transfer'
+    ? (b.transfer_contact !== undefined ? (String(b.transfer_contact || '').trim().slice(0, 80) || null) : a.transfer_contact)
+    : null
+  const [row] = await dbUpdate('animals', { id: `eq.${id}` }, {
+    name: b.name ?? a.name,
+    type: b.type ?? a.type,
+    status: b.status ?? a.status,
+    found_location: b.found_location ?? a.found_location,
+    found_at: b.found_at ?? a.found_at,
+    description: b.description ?? a.description,
+    health_note: b.health_note ?? a.health_note,
+    vaccinated: (b.vaccinated ?? a.vaccinated) ? 1 : 0,
+    neutered: (b.neutered ?? a.neutered) ? 1 : 0,
+    cover_image: b.cover_image !== undefined ? lenientImage(b.cover_image ?? a.cover_image) : a.cover_image,
+    topic: tp, adoption_type: at, transfer_contact: contact,
+    updated_at: now()
+  })
+  return ok(row)
+}
+
+async function handleAnimalDelete(ctx: Ctx) {
+  const u = await requireAuth(ctx.req)
+  requireRole(u, 'admin')
+  const id = parseInt(ctx.params.id)
+  const apps = await dbCount('adoption_applications', { animal_id: `eq.${id}` })
+  const fu = await dbCount('followups', { animal_id: `eq.${id}` })
+  if (apps || fu) throw new HttpError(409, '该动物存在申请或回访记录，无法删除')
+  await dbDelete('rescue_records', { animal_id: `eq.${id}` })
+  await dbDelete('animals', { id: `eq.${id}` })
+  return ok()
+}
+
+// ---------------------------------- 领养申请 ----------------------------------
+async function handleApplicationCreate(ctx: Ctx) {
+  const u = await requireAuth(ctx.req)
+  const id = parseInt(ctx.params.id)
+  const a = (await dbSelect('animals', { id: `eq.${id}`, limit: 1 }))[0]
+  if (!a) throw new HttpError(404, '动物不存在')
+  if (a.status !== 'available') throw new HttpError(409, '该动物当前不可申请领养')
+  const inflight = await dbCount('adoption_applications', {
+    animal_id: `eq.${id}`, applicant_id: `eq.${u.id}`, status: 'in.(pending,approved)'
+  })
+  if (inflight) throw new HttpError(409, '你已提交过申请，请勿重复提交')
+  const { reason, contact } = (await ctx.body()) || {}
+  if (!reason) throw new HttpError(422, '请填写申请理由')
+  const [row] = await dbInsert('adoption_applications', {
+    animal_id: id, applicant_id: u.id, reason: String(reason), contact: contact || null
+  })
+  return ok(row)
+}
+
+async function handleMyApplications(ctx: Ctx) {
+  const u = await requireAuth(ctx.req)
+  const q = ctx.query
+  const p = Math.max(1, parseInt(q.page) || 1)
+  const ps = Math.max(1, Math.min(parseInt(q.pageSize) || 10, 50))
+  const where: Query = { applicant_id: `eq.${u.id}` }
+  if (q.status) where.status = `eq.${q.status}`
+  const total = await dbCount('adoption_applications', where)
+  const rows = await dbSelect('adoption_applications', { ...where, order: 'created_at.desc', limit: ps, offset: (p - 1) * ps })
+  const amap = await getAnimalsByIds(rows.map((r) => r.animal_id))
+  const list = rows.map((ap) => {
+    const a = amap.get(Number(ap.animal_id))
+    return { ...ap, animal_name: a?.name ?? null, type: a?.type ?? null, cover_image: a?.cover_image ?? null }
+  })
+  return ok({ list, total, page: p, pageSize: ps })
+}
+
+async function handleApplicationList(ctx: Ctx) {
+  const u = await requireAuth(ctx.req)
+  requireRole(u, 'admin')
+  const q = ctx.query
+  const p = Math.max(1, parseInt(q.page) || 1)
+  const ps = Math.max(1, Math.min(parseInt(q.pageSize) || 10, 50))
+  const where: Query = {}
+  if (q.status) where.status = `eq.${q.status}`
+  if (q.keyword) {
+    const v = oq(q.keyword)
+    const aRows = await dbSelect('animals', { select: 'id', or: `(name.ilike.${v})` })
+    const uRows = await dbSelect('users', { select: 'id', or: `(name.ilike.${v})` })
+    if (!aRows.length && !uRows.length) return ok({ list: [], total: 0, page: p, pageSize: ps })
+    const ors: string[] = []
+    if (aRows.length) ors.push(`animal_id.in.(${aRows.map((r) => r.id).join(',')})`)
+    if (uRows.length) ors.push(`applicant_id.in.(${uRows.map((r) => r.id).join(',')})`)
+    where.or = `(${ors.join(',')})`
+  }
+  const total = await dbCount('adoption_applications', where)
+  const rows = await dbSelect('adoption_applications', { ...where, order: 'created_at.desc', limit: ps, offset: (p - 1) * ps })
+  const amap = await getAnimalsByIds(rows.map((r) => r.animal_id))
+  const umap = await getUsersByIds(rows.map((r) => r.applicant_id))
+  const list = rows.map((ap) => {
+    const a = amap.get(Number(ap.animal_id))
+    const us = umap.get(Number(ap.applicant_id))
+    return {
+      ...ap,
+      animal_name: a?.name ?? null, type: a?.type ?? null, cover_image: a?.cover_image ?? null,
+      applicant_name: us?.name ?? null, applicant_phone: us?.phone ?? null
+    }
+  })
+  return ok({ list, total, page: p, pageSize: ps })
+}
+
+async function handleApplicationReview(ctx: Ctx) {
+  const u = await requireAuth(ctx.req)
+  requireRole(u, 'admin')
+  const id = parseInt(ctx.params.id)
+  const ap = (await dbSelect('adoption_applications', { id: `eq.${id}`, limit: 1 }))[0]
+  if (!ap) throw new HttpError(404, '申请不存在')
+  if (ap.status !== 'pending') throw new HttpError(409, '该申请已被处理')
+  const { action, reject_reason } = (await ctx.body()) || {}
+  const ts = now()
+  if (action === 'approve') {
+    await dbUpdate('adoption_applications', { animal_id: `eq.${ap.animal_id}`, id: `neq.${id}`, status: 'eq.pending' },
+      { status: 'rejected', reject_reason: '该动物已被领养', reviewer_id: u.id, reviewed_at: ts }, 'id')
+    await dbUpdate('adoption_applications', { id: `eq.${id}` }, { status: 'approved', reviewer_id: u.id, reviewed_at: ts }, 'id')
+    await dbUpdate('animals', { id: `eq.${ap.animal_id}` }, { status: 'adopted', updated_at: ts }, 'id')
+    await dbInsert('followups', { animal_id: ap.animal_id, application_id: id, due_date: addDays(30) })
+  } else if (action === 'reject') {
+    await dbUpdate('adoption_applications', { id: `eq.${id}` }, {
+      status: 'rejected', reject_reason: reject_reason || '不符合领养条件', reviewer_id: u.id, reviewed_at: ts
+    }, 'id')
+  } else {
+    throw new HttpError(422, '操作类型错误')
+  }
+  return ok()
+}
+
+async function handleApplicationCancel(ctx: Ctx) {
+  const u = await requireAuth(ctx.req)
+  const id = parseInt(ctx.params.id)
+  const ap = (await dbSelect('adoption_applications', { id: `eq.${id}`, limit: 1 }))[0]
+  if (!ap) throw new HttpError(404, '申请不存在')
+  if (Number(ap.applicant_id) !== u.id) throw new HttpError(403, '只能取消自己的申请')
+  if (ap.status !== 'pending') throw new HttpError(409, '只能取消待审核的申请')
+  await dbUpdate('adoption_applications', { id: `eq.${id}` }, { status: 'cancelled' }, 'id')
+  return ok()
+}
+
+// ---------------------------------- 回访 ----------------------------------
+async function handleFollowupList(ctx: Ctx) {
+  const u = await requireAuth(ctx.req)
+  requireRole(u, 'volunteer', 'admin')
+  const q = ctx.query
+  const p = Math.max(1, parseInt(q.page) || 1)
+  const ps = Math.max(1, Math.min(parseInt(q.pageSize) || 10, 50))
+  const where: Query = {}
+  if (u.role === 'volunteer') where.or = `(followup_by.is.null,followup_by.eq.${u.id})`
+  if (q.due) {
+    where.done_date = 'is.null'
+    where.due_date = `lte.${today()}`
+  }
+  const total = await dbCount('followups', where)
+  const rows = await dbSelect('followups', { ...where, order: 'due_date.asc', limit: ps, offset: (p - 1) * ps })
+  const amap = await getAnimalsByIds(rows.map((f) => f.animal_id))
+  const appIds = rows.map((f) => f.application_id).filter((x) => x !== null && x !== undefined)
+  const apps = appIds.length
+    ? await dbSelect('adoption_applications', { select: 'id,applicant_id', id: inList([...new Set(appIds)]) })
+    : []
+  const appMap = new Map(apps.map((a) => [Number(a.id), a]))
+  const umap = await getUsersByIds(apps.map((a) => a.applicant_id))
+  const list = rows.map((f) => {
+    const a = amap.get(Number(f.animal_id))
+    const ap = f.application_id ? appMap.get(Number(f.application_id)) : null
+    return {
+      ...f, animal_name: a?.name ?? null, aid: a?.id ?? f.animal_id, type: a?.type ?? null,
+      adopter: ap ? (umap.get(Number(ap.applicant_id))?.name ?? null) : null
+    }
+  })
+  return ok({ list, total, page: p, pageSize: ps })
+}
+
+async function handleFollowupUpdate(ctx: Ctx) {
+  const u = await requireAuth(ctx.req)
+  requireRole(u, 'volunteer', 'admin')
+  const id = parseInt(ctx.params.id)
+  const f = (await dbSelect('followups', { id: `eq.${id}`, limit: 1 }))[0]
+  if (!f) throw new HttpError(404, '回访不存在')
+  if (u.role === 'volunteer' && f.followup_by != null && Number(f.followup_by) !== u.id) {
+    throw new HttpError(403, '无权限处理该回访')
+  }
+  const { result, note } = (await ctx.body()) || {}
+  if (!result) throw new HttpError(422, '回访结果必填')
+  await dbUpdate('followups', { id: `eq.${id}` }, {
+    result: String(result), note: note || null, done_date: now(), followup_by: f.followup_by ?? u.id
+  }, 'id')
+  if (result === 'follow') {
+    await dbInsert('followups', {
+      animal_id: f.animal_id, application_id: f.application_id, followup_by: u.id, due_date: addDays(14)
+    })
+  }
+  return ok()
+}
+
+// ---------------------------------- 统计 ----------------------------------
+async function handleStatsOverview(ctx: Ctx) {
+  const u = await requireAuth(ctx.req)
+  requireRole(u, 'admin')
+  const animals = await dbSelect('animals', { select: 'status,type' })
+  const byStatus: Record<string, number> = {}
+  const byType: Record<string, number> = {}
+  for (const a of animals) {
+    byStatus[a.status] = (byStatus[a.status] || 0) + 1
+    byType[a.type] = (byType[a.type] || 0) + 1
+  }
+  const total = animals.length
+  const adopted = byStatus.adopted || 0
+  const pendingApplications = await dbCount('adoption_applications', { status: 'eq.pending' })
+  const dueFollowups = await dbCount('followups', { done_date: 'is.null', due_date: `lte.${today()}` })
+  return ok({
+    totalAnimals: total, byStatus, byType,
+    adoptionRate: total ? Math.round(adopted / total * 100) : 0,
+    pendingApplications, dueFollowups
+  })
+}
+
+async function handleStatsTrend(ctx: Ctx) {
+  const u = await requireAuth(ctx.req)
+  requireRole(u, 'admin')
+  const days = Math.max(1, Math.min(parseInt(ctx.query.days) || 30, 90))
+  const start = cnDate(-days)
+  const rescues = await dbSelect('rescue_records', { select: 'created_at', created_at: `gte.${start}` })
+  const adoptions = await dbSelect('adoption_applications', {
+    select: 'reviewed_at', status: 'eq.approved', reviewed_at: `gte.${start}`
+  })
+  const map: Record<string, { date: string; rescues: number; adoptions: number }> = {}
+  for (let i = days - 1; i >= 0; i--) {
+    const dt = cnDate(-i)
+    map[dt] = { date: dt, rescues: 0, adoptions: 0 }
+  }
+  for (const r of rescues) {
+    const d = String(r.created_at || '').slice(0, 10)
+    if (map[d]) map[d].rescues += 1
+  }
+  for (const r of adoptions) {
+    const d = String(r.reviewed_at || '').slice(0, 10)
+    if (map[d]) map[d].adoptions += 1
+  }
+  return ok(Object.values(map))
+}
+
+// ---------------------------------- 社区动态 ----------------------------------
+function classifyByTags(tagsStr: string): string | null {
+  for (const tag of tagsStr.split(',').map((t) => t.trim()).filter(Boolean)) {
+    for (const rule of TAG_RULES) {
+      if (rule.words.some((w) => tag.includes(w))) return rule.category
+    }
+  }
+  return null
+}
+function classifyByImage(imageName: string): string {
+  let h = 2166136261
+  for (let i = 0; i < imageName.length; i++) {
+    h ^= imageName.charCodeAt(i)
+    h = Math.imul(h, 16777619) >>> 0
+  }
+  const pool = ['猫咪', '猫咪', '狗狗', '狗狗', '兔子', '鸟类', '爬宠']
+  return pool[h % pool.length]
+}
+function parseTags(input: unknown): string[] {
+  return String(input || '')
+    .split(/[#\s,，]+/)
+    .map((t) => t.trim())
+    .filter(Boolean)
+    .slice(0, 8)
+}
+// 评论热度：点赞数 + 时间衰减（与本地后端同一公式）
+function hotScore(c: { likes?: unknown; created_at?: unknown }): number {
+  const t = parseCnTime(c.created_at)
+  const ageHours = Math.max(0, (Date.now() - (isNaN(t) ? 0 : t)) / 3600000)
+  return (Number(c.likes || 0) * 6 + 2) / Math.pow(ageHours + 2, 1.2)
+}
+async function commentsOf(postId: number) {
+  const rows = await dbSelect('post_comments', {
+    select: 'id,author_id,content,likes,created_at', post_id: `eq.${postId}`, order: 'created_at.desc,id.desc', limit: 100
+  })
+  const umap = await getUsersByIds(rows.map((c) => c.author_id))
+  const list = rows.map((c) => ({ ...c, author_name: umap.get(Number(c.author_id))?.name ?? null }))
+  return list.sort((a, b) => hotScore(b) - hotScore(a) || Number(b.id) - Number(a.id))
+}
+
+async function handleCommunityCategories() {
+  const posts = await dbSelect('posts', { select: 'id,category,likes,image_path' })
+  const comments = await dbSelect('post_comments', { select: 'post_id' })
+  const cc = new Map<number, number>()
+  for (const c of comments) cc.set(Number(c.post_id), (cc.get(Number(c.post_id)) || 0) + 1)
+  const agg: Record<string, { posts: number; likes: number; comments: number; cover: string | null; score: number; coverId: number }> = {}
+  for (const p of posts) {
+    const m = agg[p.category] || (agg[p.category] = { posts: 0, likes: 0, comments: 0, cover: null, score: -1, coverId: -1 })
+    const n = cc.get(Number(p.id)) || 0
+    m.posts += 1
+    m.likes += Number(p.likes || 0)
+    m.comments += n
+    if (p.image_path) {
+      const score = Number(p.likes || 0) + n
+      if (score > m.score || (score === m.score && Number(p.id) > m.coverId)) {
+        m.cover = p.image_path; m.score = score; m.coverId = Number(p.id)
+      }
+    }
+  }
+  const list = CATEGORIES.map((cat) => {
+    const r = agg[cat]
+    const postsN = r ? r.posts : 0
+    const likes = r ? r.likes : 0
+    const cmts = r ? r.comments : 0
+    return { category: cat, posts: postsN, likes, comments: cmts, heat: likes + cmts, cover: r && r.cover ? r.cover : null }
+  }).filter((c) => c.posts > 0)
+  list.sort((a, b) => (b.cover ? 1 : 0) - (a.cover ? 1 : 0) || b.heat - a.heat)
+  return ok({ list })
+}
+
+async function handleCommunityPosts(ctx: Ctx) {
+  const q = ctx.query
+  const p = Math.max(1, parseInt(q.page) || 1)
+  const ps = Math.min(50, Math.max(1, parseInt(q.pageSize) || 10))
+  const where: Query = {}
+  if (q.category && q.category !== '全部') where.category = `eq.${q.category}`
+  if (q.tag) where.tags = `ilike.*${String(q.tag).replace(/\*/g, ' ')}*`
+  if (q.kw) where.or = `(title.ilike.${oq(q.kw)},content.ilike.${oq(q.kw)})`
+  const rows = await dbSelect('posts', { ...where, order: 'created_at.desc,id.desc' })
+  const ids = rows.map((r) => r.id)
+  const cRows = ids.length ? await dbSelect('post_comments', { select: 'post_id', post_id: inList(ids) }) : []
+  const cc = new Map<number, number>()
+  for (const c of cRows) cc.set(Number(c.post_id), (cc.get(Number(c.post_id)) || 0) + 1)
+  const umap = await getUsersByIds(rows.map((r) => r.author_id))
+  const all = rows.map((r) => ({
+    ...r,
+    author_name: umap.get(Number(r.author_id))?.name ?? null,
+    comments: cc.get(Number(r.id)) || 0,
+    _heat: Number(r.likes || 0) + (cc.get(Number(r.id)) || 0)
+  }))
+  all.sort((a, b) => b._heat - a._heat || String(b.created_at).localeCompare(String(a.created_at)) || Number(b.id) - Number(a.id))
+  const total = all.length
+  const list = all.slice((p - 1) * ps, p * ps).map(({ _heat, ...rest }) => rest)
+  return ok({ list, total, page: p, pageSize: ps })
+}
+
+async function handleCommunityPostDetail(ctx: Ctx) {
+  const id = parseInt(ctx.params.id)
+  const raw = (await dbSelect('posts', { id: `eq.${id}`, limit: 1 }))[0]
+  if (!raw) throw new HttpError(404, '动态不存在')
+  const umap = await getUsersByIds([raw.author_id])
+  const commentsN = await dbCount('post_comments', { post_id: `eq.${id}` })
+  const post = { ...raw, author_name: umap.get(Number(raw.author_id))?.name ?? null, comments: commentsN }
+  const comments = await commentsOf(id)
+  return ok({ post, comments })
+}
+
+async function handleCommunityPostCreate(ctx: Ctx) {
+  const u = await requireAuth(ctx.req)
+  await requireVerified(u, '涉及宠物安全，发布动态前请先完成实名认证')
+  const { title, content, image_path, tags } = (await ctx.body()) || {}
+  const t = String(title || '').trim()
+  if (!t) throw new HttpError(422, '标题必填')
+  if (t.length > 60) throw new HttpError(422, '标题不超过 60 字')
+  const img = ownUploadPath(image_path)
+  const tagList = parseTags(tags)
+  const tagsStr = tagList.join(',')
+
+  let category = '其他'
+  let category_src = 'none'
+  const byTag = tagList.length ? classifyByTags(tagsStr) : null
+  if (byTag) {
+    category = byTag
+    category_src = 'tags'
+  } else if (img) {
+    category = classifyByImage(img)
+    category_src = 'ai'
+  }
+
+  const [row] = await dbInsert('posts', {
+    author_id: u.id, title: t, content: String(content || '').trim(), image_path: img,
+    tags: tagsStr, category, category_src
+  })
+  const umap = await getUsersByIds([u.id])
+  const post = { ...row, author_name: umap.get(u.id)?.name ?? null, comments: 0 }
+  return ok(post, '发布成功')
+}
+
+async function handleCommunityPostLike(ctx: Ctx) {
+  const u = await requireAuth(ctx.req)
+  const id = parseInt(ctx.params.id)
+  const post = (await dbSelect('posts', { select: 'id,likes', id: `eq.${id}`, limit: 1 }))[0]
+  if (!post) throw new HttpError(404, '动态不存在')
+  const likes = Number(post.likes || 0) + 1
+  await dbUpdate('posts', { id: `eq.${id}` }, { likes }, 'id')
+  return ok({ likes })
+}
+
+async function handleCommunityCommentCreate(ctx: Ctx) {
+  const u = await requireAuth(ctx.req)
+  await requireVerified(u, '涉及宠物安全，评论前请先完成实名认证')
+  const id = parseInt(ctx.params.id)
+  const text = String(((await ctx.body()) || {}).content || '').trim()
+  if (!text) throw new HttpError(422, '评论内容不能为空')
+  const post = (await dbSelect('posts', { select: 'id', id: `eq.${id}`, limit: 1 }))[0]
+  if (!post) throw new HttpError(404, '动态不存在')
+  const [row] = await dbInsert('post_comments', { post_id: id, author_id: u.id, content: text })
+  const umap = await getUsersByIds([u.id])
+  const comment = { ...row, author_name: umap.get(u.id)?.name ?? null }
+  return ok({ comment, comments: await commentsOf(id) })
+}
+
+async function handleCommunityCommentLike(ctx: Ctx) {
+  const u = await requireAuth(ctx.req)
+  const postId = parseInt(ctx.params.id)
+  const cid = parseInt(ctx.params.cid)
+  const c = (await dbSelect('post_comments', { select: 'id,post_id,likes', id: `eq.${cid}`, limit: 1 }))[0]
+  if (!c || Number(c.post_id) !== postId) throw new HttpError(404, '评论不存在')
+  const exist = await dbCount('comment_likes', { comment_id: `eq.${cid}`, user_id: `eq.${u.id}` })
+  let likes = Number(c.likes || 0)
+  if (exist) {
+    await dbDelete('comment_likes', { comment_id: `eq.${cid}`, user_id: `eq.${u.id}` })
+    likes = Math.max(0, likes - 1)
+  } else {
+    await dbInsert('comment_likes', { comment_id: cid, user_id: u.id })
+    likes = likes + 1
+  }
+  await dbUpdate('post_comments', { id: `eq.${cid}` }, { likes }, 'id')
+  return ok({ likes, liked: !exist })
+}
+
+async function handleCommunityCommentDelete(ctx: Ctx) {
+  const u = await requireAuth(ctx.req)
+  const postId = parseInt(ctx.params.id)
+  const cid = parseInt(ctx.params.cid)
+  const c = (await dbSelect('post_comments', { select: 'id,post_id,author_id', id: `eq.${cid}`, limit: 1 }))[0]
+  if (!c || Number(c.post_id) !== postId) throw new HttpError(404, '评论不存在')
+  if (Number(c.author_id) !== u.id) throw new HttpError(403, '只能删除自己的评论')
+  await dbDelete('comment_likes', { comment_id: `eq.${cid}` })
+  await dbDelete('post_comments', { id: `eq.${cid}` })
+  return ok({ comments: await commentsOf(postId) }, '已删除')
+}
+
+// ---------------------------------- 毛孩日记（updates） ----------------------------------
+async function enrichUpdates(rows: any[]) {
+  if (!rows.length) return []
+  const amap = await getAnimalsByIds(rows.map((r) => r.animal_id))
+  const umap = await getUsersByIds(rows.map((r) => r.author_id))
+  return rows.map((r) => {
+    const a = amap.get(Number(r.animal_id))
+    return {
+      ...r,
+      animal_name: a?.name ?? null,
+      animal_type: a?.type ?? null,
+      animal_cover: a?.cover_image ?? null,
+      author_name: umap.get(Number(r.author_id))?.name ?? null
+    }
+  })
+}
+
+async function handleUpdateList(ctx: Ctx) {
+  const q = ctx.query
+  const p = Math.max(1, parseInt(q.page) || 1)
+  const ps = Math.max(1, Math.min(parseInt(q.pageSize) || 10, 50))
+  const where: Query = {}
+  if (q.source === 'center' || q.source === 'adopter') where.source = `eq.${q.source}`
+  if (q.topic && TOPICS.includes(q.topic)) where.topic = `eq.${q.topic}`
+  if (q.animal_id) where.animal_id = `eq.${parseInt(q.animal_id)}`
+  const total = await dbCount('updates', where)
+  const rows = await dbSelect('updates', { ...where, order: 'created_at.desc,id.desc', limit: ps, offset: (p - 1) * ps })
+  const list = await enrichUpdates(rows)
+  return ok({ list, total, page: p, pageSize: ps })
+}
+
+async function handleUpdateCreate(ctx: Ctx) {
+  const u = await requireAuth(ctx.req)
+  await requireVerified(u, '分享毛孩近况涉及动物信息，请先完成实名认证')
+  const b = (await ctx.body()) || {}
+  const { animal_id, title, content, image_path, source, topic,
+    pet_name, condition_note, rescue_status, health_info } = b
+  const t = String(title || '').trim()
+  if (!t) throw new HttpError(422, '标题不能为空')
+  if (t.length > 60) throw new HttpError(422, '标题最多 60 字')
+
+  const uRow = (await dbSelect('users', { select: 'org_verified', id: `eq.${u.id}`, limit: 1 }))[0]
+  const isOrg = !!uRow?.org_verified
+  const isStaff = ['volunteer', 'admin'].includes(u.role)
+  let src: string
+  if (source === 'center' || source === 'adopter') src = source
+  else src = (isStaff || isOrg) ? 'center' : 'adopter'
+  if (src === 'center' && !isStaff && !isOrg) {
+    throw new HttpError(403, '救助中心动态仅认证机构 / 志愿者可发布，可在个人中心申请企业认证')
+  }
+
+  let linkedTopic: string | null = null
+  const aid = animal_id ? parseInt(animal_id) : null
+  if (aid) {
+    const a = (await dbSelect('animals', { select: 'id,topic', id: `eq.${aid}`, limit: 1 }))[0]
+    if (!a) throw new HttpError(404, '关联的动物不存在')
+    linkedTopic = a.topic
+  }
+  const updTopic = TOPICS.includes(topic) ? topic : (linkedTopic || 'stray')
+
+  let pet: string | null = null, cond: string | null = null, rstatus: string | null = null, health: string | null = null
+  if (src === 'center') {
+    pet = String(pet_name || '').trim().slice(0, 30) || null
+    cond = String(condition_note || '').trim().slice(0, 200) || null
+    rstatus = RESCUE_STATUS.includes(rescue_status) ? rescue_status : null
+    let h = health_info
+    if (typeof h === 'string') { try { h = JSON.parse(h) } catch { h = null } }
+    if (h && typeof h === 'object' && !Array.isArray(h)) {
+      const pick = (v: unknown) => String(v == null ? '' : v).trim().slice(0, 60)
+      health = JSON.stringify({ vaccinated: pick(h.vaccinated), cold: pick(h.cold), overall: pick(h.overall), issues: pick(h.issues) })
+    }
+  }
+
+  const [row] = await dbInsert('updates', {
+    animal_id: aid, author_id: u.id, source: src, title: t, content: String(content || '').trim(),
+    image_path: lenientImage(image_path), pet_name: pet, condition_note: cond,
+    rescue_status: rstatus, health_info: health, topic: updTopic
+  })
+  const [item] = await enrichUpdates([row])
+  return ok(item, '发布成功')
+}
+
+async function handleUpdateLike(ctx: Ctx) {
+  const u = await requireAuth(ctx.req)
+  const id = parseInt(ctx.params.id)
+  const row = (await dbSelect('updates', { select: 'id,likes', id: `eq.${id}`, limit: 1 }))[0]
+  if (!row) throw new HttpError(404, '动态不存在')
+  const likes = Number(row.likes || 0) + 1
+  await dbUpdate('updates', { id: `eq.${id}` }, { likes }, 'id')
+  return ok({ likes })
+}
+
+async function handleUpdateDelete(ctx: Ctx) {
+  const u = await requireAuth(ctx.req)
+  const id = parseInt(ctx.params.id)
+  const row = (await dbSelect('updates', { select: 'id,author_id', id: `eq.${id}`, limit: 1 }))[0]
+  if (!row) throw new HttpError(404, '动态不存在')
+  if (Number(row.author_id) !== u.id) throw new HttpError(403, '只能删除自己的动态')
+  await dbDelete('updates', { id: `eq.${id}` })
+  return ok(undefined, '已删除')
+}
+
+// ---------------------------------- 爱心活动 ----------------------------------
+function withCovers(row: any) {
+  const covers = row.cover_images
+    ? String(row.cover_images).split(',').map((s) => s.trim()).filter(Boolean)
+    : (row.cover_image ? [row.cover_image] : [])
+  return { ...row, covers }
+}
+
+async function handleActivityList(ctx: Ctx) {
+  const q = ctx.query
+  const p = Math.max(1, parseInt(q.page) || 1)
+  const ps = Math.max(1, Math.min(parseInt(q.pageSize) || 10, 50))
+  const where: Query = {}
+  if (q.status === 'ongoing' || q.status === 'ended') where.status = `eq.${q.status}`
+  if (q.category) where.category = `eq.${q.category}`
+  if (q.kw) where.or = `(title.ilike.${oq(q.kw)},summary.ilike.${oq(q.kw)})`
+  const rows = await dbSelect('activities', {
+    ...where,
+    select: 'id,title,summary,cover_image,cover_images,category,location,event_date,organizer,views,likes,status,author_id,created_at'
+  })
+  const all = rows.map(withCovers)
+  all.sort((a, b) => (a.status === 'ongoing' ? 0 : 1) - (b.status === 'ongoing' ? 0 : 1)
+    || String(b.created_at).localeCompare(String(a.created_at)) || Number(b.id) - Number(a.id))
+  const total = all.length
+  const list = all.slice((p - 1) * ps, p * ps)
+  return ok({ list, total, page: p, pageSize: ps })
+}
+
+async function handleActivityDetail(ctx: Ctx) {
+  const id = parseInt(ctx.params.id)
+  const item = (await dbSelect('activities', { id: `eq.${id}`, limit: 1 }))[0]
+  if (!item) throw new HttpError(404, '活动不存在')
+  const views = Number(item.views || 0) + 1
+  await dbUpdate('activities', { id: `eq.${id}` }, { views }, 'id')
+  item.views = views
+  const org = item.author_id ? (await getUsersByIds([item.author_id])).get(Number(item.author_id)) : null
+  item.organizer_name = org ? org.name : null
+  return ok(withCovers(item))
+}
+
+async function handleActivityLike(ctx: Ctx) {
+  const u = await requireAuth(ctx.req)
+  const id = parseInt(ctx.params.id)
+  const a = (await dbSelect('activities', { select: 'id,likes', id: `eq.${id}`, limit: 1 }))[0]
+  if (!a) throw new HttpError(404, '活动不存在')
+  const likes = Number(a.likes || 0) + 1
+  await dbUpdate('activities', { id: `eq.${id}` }, { likes }, 'id')
+  return ok({ likes })
+}
+
+// ---------------------------------- 用户 ----------------------------------
+async function handleUserProfile(ctx: Ctx) {
+  const id = parseInt(ctx.params.id)
+  const uRow = (await dbSelect('users', {
+    select: 'id,name,role,verified,org_verified,org_name,created_at', id: `eq.${id}`, limit: 1
+  }))[0]
+  if (!uRow) throw new HttpError(404, '用户不存在')
+  uRow.verified = !!uRow.verified
+  uRow.org_verified = !!uRow.org_verified
+
+  const postsRaw = await dbSelect('posts', {
+    select: 'id,title,content,image_path,tags,category,category_src,likes,created_at',
+    author_id: `eq.${id}`, order: 'created_at.desc,id.desc', limit: 100
+  })
+  const pids = postsRaw.map((p) => p.id)
+  const cRows = pids.length ? await dbSelect('post_comments', { select: 'post_id', post_id: inList(pids) }) : []
+  const cc = new Map<number, number>()
+  for (const c of cRows) cc.set(Number(c.post_id), (cc.get(Number(c.post_id)) || 0) + 1)
+  const posts = postsRaw.map((p) => ({ ...p, comments: cc.get(Number(p.id)) || 0 }))
+
+  const upsRaw = await dbSelect('updates', {
+    select: 'id,animal_id,source,title,content,image_path,likes,created_at,pet_name,condition_note,rescue_status,health_info',
+    author_id: `eq.${id}`, order: 'created_at.desc,id.desc', limit: 100
+  })
+  const amap = await getAnimalsByIds(upsRaw.map((x) => x.animal_id))
+  const updates = upsRaw.map((x) => {
+    const a = amap.get(Number(x.animal_id))
+    return { ...x, animal_name: a?.name ?? null, animal_type: a?.type ?? null }
+  })
+  const likes = posts.reduce((s, p) => s + Number(p.likes || 0), 0) + updates.reduce((s, x) => s + Number(x.likes || 0), 0)
+  return ok({ user: uRow, posts, updates, counts: { posts: posts.length, updates: updates.length, likes } })
+}
+
+async function handleUserList(ctx: Ctx) {
+  const u = await requireAuth(ctx.req)
+  requireRole(u, 'admin')
+  const q = ctx.query
+  const p = Math.max(1, parseInt(q.page) || 1)
+  const ps = Math.max(1, Math.min(parseInt(q.pageSize) || 10, 50))
+  const where: Query = {}
+  if (q.role) where.role = `eq.${q.role}`
+  if (q.keyword) {
+    const v = oq(q.keyword)
+    where.or = `(username.ilike.${v},name.ilike.${v})`
+  }
+  const total = await dbCount('users', where)
+  const list = await dbSelect('users', {
+    ...where, select: 'id,username,name,role,phone,disabled,created_at', order: 'id.desc', limit: ps, offset: (p - 1) * ps
+  })
+  return ok({ list, total, page: p, pageSize: ps })
+}
+
+async function handleUserUpdate(ctx: Ctx) {
+  const u = await requireAuth(ctx.req)
+  requireRole(u, 'admin')
+  const id = parseInt(ctx.params.id)
+  const b = (await ctx.body()) || {}
+  if (id === u.id && b.disabled) throw new HttpError(422, '不能禁用自己')
+  const target = (await dbSelect('users', { select: 'id', id: `eq.${id}`, limit: 1 }))[0]
+  if (!target) throw new HttpError(404, '用户不存在')
+  const patch: Record<string, unknown> = {}
+  if (b.role !== undefined && b.role !== null) patch.role = b.role
+  if (b.disabled !== undefined && b.disabled !== null) patch.disabled = b.disabled ? 1 : 0
+  if (Object.keys(patch).length) await dbUpdate('users', { id: `eq.${id}` }, patch, 'id')
+  return ok()
+}
+
+// ---------------------------------- 企业 / 机构认证 ----------------------------------
+async function handleOrgCertMy(ctx: Ctx) {
+  const u = await requireAuth(ctx.req)
+  const uRow = (await dbSelect('users', {
+    select: 'org_verified,org_name,phone,verified', id: `eq.${u.id}`, limit: 1
+  }))[0]
+  const cert = (await dbSelect('org_certifications', { user_id: `eq.${u.id}`, order: 'id.desc', limit: 1 }))[0]
+  return ok({
+    cert: cert || null,
+    org_verified: !!uRow?.org_verified,
+    org_name: uRow?.org_name || null,
+    verified: !!uRow?.verified,
+    phone: uRow?.phone || null
+  })
+}
+
+async function handleOrgCertApply(ctx: Ctx) {
+  const u = await requireAuth(ctx.req)
+  await requireVerified(u, '申请机构认证需先完成实名认证')
+  const b = (await ctx.body()) || {}
+  const orgName = String(b.orgName || '').trim()
+  const licenseNo = String(b.licenseNo || '').trim()
+  const contactName = String(b.contactName || '').trim()
+  const contactPhone = String(b.contactPhone || '').trim()
+  const address = String(b.address || '').trim()
+  const description = String(b.description || '').trim()
+  if (orgName.length < 2 || orgName.length > 60) throw new HttpError(422, '机构名称需 2–60 字')
+  if (licenseNo.length > 40) throw new HttpError(422, '统一社会信用代码过长')
+  if (contactPhone && !/^[\d\-()\s]{7,20}$/.test(contactPhone)) throw new HttpError(422, '联系电话格式不正确')
+  if (description.length > 500) throw new HttpError(422, '资质说明最多 500 字')
+  if (!description) throw new HttpError(422, '请填写机构资质 / 业务范围说明')
+
+  const old = (await dbSelect('org_certifications', { user_id: `eq.${u.id}`, order: 'id.desc', limit: 1 }))[0]
+  if (old?.status === 'approved') throw new HttpError(409, '你已通过机构认证，无需重复申请')
+  if (old?.status === 'pending') throw new HttpError(409, '认证申请审核中，请耐心等待')
+
+  if (old) {
+    await dbUpdate('org_certifications', { id: `eq.${old.id}` }, {
+      org_name: orgName, license_no: licenseNo || null, contact_name: contactName || null,
+      contact_phone: contactPhone || null, address: address || null, description,
+      status: 'pending', review_note: null, reviewer_id: null, reviewed_at: null, created_at: now()
+    }, 'id')
+    return ok({ id: old.id, status: 'pending' }, '已重新提交认证申请')
+  }
+  const [row] = await dbInsert('org_certifications', {
+    user_id: u.id, org_name: orgName, license_no: licenseNo || null, contact_name: contactName || null,
+    contact_phone: contactPhone || null, address: address || null, description, status: 'pending'
+  }, 'id,status')
+  return ok({ id: row.id, status: row.status }, '认证申请已提交，等待管理员审核')
+}
+
+async function handleOrgCertList(ctx: Ctx) {
+  const u = await requireAuth(ctx.req)
+  requireRole(u, 'admin')
+  const q = ctx.query
+  const p = Math.max(1, parseInt(q.page) || 1)
+  const ps = Math.max(1, Math.min(parseInt(q.pageSize) || 10, 50))
+  const where: Query = {}
+  if (['pending', 'approved', 'rejected'].includes(q.status)) where.status = `eq.${q.status}`
+  const rows = await dbSelect('org_certifications', { ...where, order: 'created_at.desc,id.desc' })
+  const umap = await getUsersByIds(rows.flatMap((c) => [c.user_id, c.reviewer_id]))
+  const all = rows.map((c) => {
+    const us = umap.get(Number(c.user_id))
+    const rev = c.reviewer_id ? umap.get(Number(c.reviewer_id)) : null
+    return {
+      ...c, username: us?.username ?? null, user_name: us?.name ?? null, user_phone: us?.phone ?? null,
+      reviewer_name: rev?.name ?? null
+    }
+  })
+  all.sort((a, b) => (a.status === 'pending' ? 0 : 1) - (b.status === 'pending' ? 0 : 1)
+    || String(b.created_at).localeCompare(String(a.created_at)) || Number(b.id) - Number(a.id))
+  const total = all.length
+  const list = all.slice((p - 1) * ps, p * ps)
+  return ok({ list, total, page: p, pageSize: ps })
+}
+
+async function handleOrgCertReview(ctx: Ctx) {
+  const u = await requireAuth(ctx.req)
+  requireRole(u, 'admin')
+  const id = parseInt(ctx.params.id)
+  const { action, note } = (await ctx.body()) || {}
+  if (!['approve', 'reject'].includes(action)) throw new HttpError(422, '审核操作不正确')
+  const c = (await dbSelect('org_certifications', { id: `eq.${id}`, limit: 1 }))[0]
+  if (!c) throw new HttpError(404, '认证申请不存在')
+  if (c.status !== 'pending') throw new HttpError(409, '该申请已审核')
+  const reviewNote = String(note || '').trim().slice(0, 200) || (action === 'approve' ? '资料核验通过' : '资料不符合要求')
+  await dbUpdate('org_certifications', { id: `eq.${id}` }, {
+    status: action === 'approve' ? 'approved' : 'rejected',
+    review_note: reviewNote, reviewer_id: u.id, reviewed_at: now()
+  }, 'id')
+  if (action === 'approve') {
+    await dbUpdate('users', { id: `eq.${c.user_id}` }, { org_verified: 1, org_name: c.org_name }, 'id')
+  }
+  return ok(undefined, action === 'approve' ? '已通过机构认证' : '已驳回申请')
+}
+
+// ---------------------------------- 救助记录 ----------------------------------
+async function handleRescueList(ctx: Ctx) {
+  const u = await requireAuth(ctx.req)
+  const q = ctx.query
+  const p = Math.max(1, parseInt(q.page) || 1)
+  const ps = Math.max(1, Math.min(parseInt(q.pageSize) || 10, 50))
+  const uRow = (await dbSelect('users', { select: 'role,org_verified', id: `eq.${u.id}`, limit: 1 }))[0]
+  const canViewAll = ['volunteer', 'admin'].includes(uRow?.role) || !!uRow?.org_verified
+  const where: Query = {}
+  if (q.mine || !canViewAll) where.rescuer_id = `eq.${u.id}`
+  if (q.animal_id) where.animal_id = `eq.${parseInt(q.animal_id)}`
+  const total = await dbCount('rescue_records', where)
+  const rows = await dbSelect('rescue_records', { ...where, order: 'created_at.desc', limit: ps, offset: (p - 1) * ps })
+  const amap = await getAnimalsByIds(rows.map((r) => r.animal_id))
+  const list = rows.map((r) => {
+    const a = amap.get(Number(r.animal_id))
+    return { ...r, animal_name: a?.name ?? null, aid: a?.id ?? r.animal_id, type: a?.type ?? null }
+  })
+  return ok({ list, total, page: p, pageSize: ps })
+}
+
+async function handleRescueCreate(ctx: Ctx) {
+  const u = await requireAuth(ctx.req)
+  await requireVerified(u, '登记救助涉及动物生命安全，请先完成实名认证')
+  const b = (await ctx.body()) || {}
+  const { action, description } = b
+  if (!action) throw new HttpError(422, '救助动作必填')
+  const img = ownUploadPath(b.image_path)
+  const uRow = (await dbSelect('users', { select: 'role,org_verified', id: `eq.${u.id}`, limit: 1 }))[0]
+  const canSetStatus = ['volunteer', 'admin'].includes(uRow?.role) || !!uRow?.org_verified
+  const status = canSetStatus ? (b.status || 'observed') : 'observed'
+
+  let animalId: number | null = b.animal_id ? parseInt(b.animal_id) : null
+  if (animalId) {
+    const a = (await dbSelect('animals', { id: `eq.${animalId}`, limit: 1 }))[0]
+    if (!a) throw new HttpError(404, '动物不存在')
+    const patch: Record<string, unknown> = {}
+    if (b.health_note != null) patch.health_note = b.health_note
+    if (b.vaccinated != null) patch.vaccinated = b.vaccinated ? 1 : 0
+    if (b.neutered != null) patch.neutered = b.neutered ? 1 : 0
+    if (b.status && canSetStatus) patch.status = b.status
+    if (img && !a.cover_image) patch.cover_image = img
+    if (Object.keys(patch).length) {
+      patch.updated_at = now()
+      await dbUpdate('animals', { id: `eq.${animalId}` }, patch, 'id')
+    }
+  } else {
+    if (!b.name || !b.type) throw new HttpError(422, '新建动物需填名称和类型')
+    const tp = TOPICS.includes(b.topic) ? b.topic : 'stray'
+    const at = ADOPTION_TYPES.includes(b.adoption_type) ? b.adoption_type : 'stray'
+    const contact = at === 'transfer' ? (String(b.transfer_contact || '').trim().slice(0, 80) || null) : null
+    const [a] = await dbInsert('animals', {
+      name: String(b.name), type: String(b.type), status,
+      found_location: b.found_location || null, found_at: b.found_at || null,
+      description: b.description || null, cover_image: img, created_by: u.id,
+      topic: tp, adoption_type: at, transfer_contact: contact
+    }, 'id')
+    animalId = Number(a.id)
+  }
+  const [record] = await dbInsert('rescue_records', {
+    animal_id: animalId, rescuer_id: u.id, action: String(action), description: description || null, image_path: img
+  })
+  return ok(record)
+}
+
+// ---------------------------------- 守护课堂（B 站视频搜索代理） ----------------------------------
+const BILI_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
+const BILI_CACHE_TTL = 10 * 60 * 1000
+const BILI_COOKIE_TTL = 30 * 60 * 1000
+const biliCookieCache = { value: '', at: 0 }
+const biliSearchCache = new Map<string, { at: number; data: any }>()
+
+async function getBiliCookie(): Promise<string> {
+  if (biliCookieCache.value && Date.now() - biliCookieCache.at < BILI_COOKIE_TTL) return biliCookieCache.value
+  const r = await fetch('https://api.bilibili.com/x/frontend/finger/spi', {
+    headers: { 'User-Agent': BILI_UA, Referer: 'https://www.bilibili.com/' },
+    signal: AbortSignal.timeout(8000)
+  })
+  const j: any = await r.json()
+  const d = j.data || {}
+  if (!d.b_3) throw new Error('no buvid')
+  biliCookieCache.value = `buvid3=${d.b_3}; buvid4=${d.b_4 || ''}`
+  biliCookieCache.at = Date.now()
+  return biliCookieCache.value
+}
+const BILI_ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'", nbsp: ' ' }
+function stripHtml(s: unknown): string {
+  return String(s || '')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&(#?\w+);/g, (m, k) => BILI_ENTITIES[k] || m)
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+function normDuration(v: unknown): string {
+  if (typeof v === 'string') return v
+  const sec = parseInt(String(v)) || 0
+  return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0')
+}
+
+async function handleVideoTopics() {
+  return ok({ list: VIDEO_TOPICS })
+}
+
+async function handleVideoSearch(ctx: Ctx) {
+  const q = ctx.query
+  const keyword = String(q.keyword || '').trim().replace(/\s+/g, ' ').slice(0, 40)
+  const page = Math.max(1, parseInt(q.page) || 1)
+  const pageSize = 12
+  if (!keyword) throw new HttpError(422, '请输入想了解的症状或关键词')
+  const searchUrl = 'https://search.bilibili.com/all?keyword=' + encodeURIComponent(keyword)
+  const cacheKey = keyword + '|' + page
+  const hit = biliSearchCache.get(cacheKey)
+  if (hit && Date.now() - hit.at < BILI_CACHE_TTL) return ok(hit.data)
+  try {
+    const cookie = await getBiliCookie()
+    const api = 'https://api.bilibili.com/x/web-interface/search/type?search_type=video&order=totalrank'
+      + '&keyword=' + encodeURIComponent(keyword) + '&page=' + page
+    const r = await fetch(api, {
+      headers: { 'User-Agent': BILI_UA, Referer: searchUrl, Cookie: cookie },
+      signal: AbortSignal.timeout(8000)
+    })
+    const j: any = await r.json()
+    if (j.code !== 0) throw new Error('bilibili code ' + j.code)
+    const rows = (j.data && j.data.result) || []
+    const list = rows.filter((x: any) => x && x.bvid).map((x: any) => ({
+      bvid: x.bvid,
+      title: stripHtml(x.title),
+      cover: x.pic ? (String(x.pic).startsWith('//') ? 'https:' + x.pic : String(x.pic)) : '',
+      author: x.author || '',
+      duration: normDuration(x.duration),
+      play: Number(x.play) || 0,
+      pubdate: Number(x.pubdate) || 0,
+      desc: stripHtml(x.description).slice(0, 80),
+      url: 'https://www.bilibili.com/video/' + x.bvid
+    }))
+    if (!list.length) throw new Error('empty result')
+    const data = {
+      keyword, page, pageSize,
+      total: Number(j.data.numResults) || list.length,
+      totalPages: Math.min(Number(j.data.numPages) || 1, 50),
+      list, searchUrl, source: 'bilibili'
+    }
+    biliSearchCache.set(cacheKey, { at: Date.now(), data })
+    return ok(data)
+  } catch (e) {
+    console.warn('[videos] B 站搜索失败，回退到直达链接:', (e as Error)?.message)
+    return ok({ keyword, page, pageSize, total: 0, totalPages: 0, list: [], searchUrl, source: 'link' })
+  }
+}
+
+// ---------------------------------- 图片上传（Supabase Storage） ----------------------------------
+async function handleUpload(ctx: Ctx) {
+  const u = await requireAuth(ctx.req)
+  await requireVerified(u)
+  let form: FormData | null = null
+  try { form = await ctx.req.formData() } catch { form = null }
+  const file = form?.get('file')
+  if (!file || typeof file === 'string') throw new HttpError(422, '请选择图片文件')
+  const f = file as File
+  if (!f.size) throw new HttpError(422, '请选择图片文件')
+  if (f.size > MAX_UPLOAD_BYTES) throw new HttpError(422, '图片不能超过 5MB')
+  const mime = String(f.type || '')
+  if (!/^image\/(jpe?g|png|webp|gif)$/i.test(mime)) throw new HttpError(422, '仅支持 jpg / png / webp / gif 图片')
+
+  const origName = String((f as any).name || '')
+  const m = origName.match(/\.[A-Za-z0-9]+$/)
+  let ext = m ? m[0].toLowerCase().slice(0, 6) : ''
+  if (!/^\.[a-z0-9]{2,5}$/.test(ext)) {
+    ext = mime.includes('png') ? '.png' : mime.includes('webp') ? '.webp' : mime.includes('gif') ? '.gif' : '.jpg'
+  }
+  const filename = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}${ext}`
+  const objectPath = `uploads/${filename}`
+  const buf = await f.arrayBuffer()
+  const res = await fetch(`${SUPABASE_URL}/storage/v1/object/${STORAGE_BUCKET}/${objectPath}`, {
+    method: 'POST',
+    headers: {
+      apikey: SERVICE_KEY,
+      Authorization: `Bearer ${SERVICE_KEY}`,
+      'Content-Type': mime,
+      'x-upsert': 'true',
+      'cache-control': '3600'
+    },
+    body: buf
+  })
+  if (!res.ok) {
+    const text = await res.text().catch(() => '')
+    console.error(`[upload] storage -> ${res.status} ${text.slice(0, 300)}`)
+    throw new HttpError(500, '图片上传失败，请稍后重试')
+  }
+  const rel = `/uploads/${filename}`
+  return ok({ url: `${PUBLIC_UPLOAD_PREFIX}${filename}`, path: rel })
+}
+
+// 兼容历史相对路径：GET /uploads/xxx → 302 跳转到存储公网地址
+function handleLegacyUpload(ctx: Ctx): Response {
+  const name = ctx.params.name || ''
+  return new Response(null, { status: 302, headers: { Location: `${PUBLIC_UPLOAD_PREFIX}${name}` } })
+}
+
+// ===========================================================================
+// 路由表（顺序即匹配优先级）
+// ===========================================================================
+type Handler = (ctx: Ctx) => unknown | Promise<unknown>
+const ROUTES: Array<{ method: string; re: RegExp; handler: Handler }> = [
+  { method: 'GET', re: /^\/$/, handler: handleRoot },
+  { method: 'GET', re: /^\/health$/, handler: () => ok({ status: 'up' }) },
+
+  { method: 'POST', re: /^\/auth\/register$/, handler: handleRegister },
+  { method: 'POST', re: /^\/auth\/login$/, handler: handleLogin },
+  { method: 'GET', re: /^\/auth\/me$/, handler: handleMe },
+  { method: 'POST', re: /^\/auth\/verify$/, handler: handleVerify },
+
+  { method: 'GET', re: /^\/animals\/meta\/summary$/, handler: handleAnimalSummary },
+  { method: 'GET', re: /^\/animals$/, handler: handleAnimalList },
+  { method: 'POST', re: /^\/animals$/, handler: handleAnimalCreate },
+  { method: 'GET', re: /^\/animals\/(?<id>\d+)$/, handler: handleAnimalDetail },
+  { method: 'PUT', re: /^\/animals\/(?<id>\d+)$/, handler: handleAnimalUpdate },
+  { method: 'DELETE', re: /^\/animals\/(?<id>\d+)$/, handler: handleAnimalDelete },
+  { method: 'POST', re: /^\/animals\/(?<id>\d+)\/applications$/, handler: handleApplicationCreate },
+
+  { method: 'GET', re: /^\/applications\/mine$/, handler: handleMyApplications },
+  { method: 'GET', re: /^\/applications$/, handler: handleApplicationList },
+  { method: 'PATCH', re: /^\/applications\/(?<id>\d+)\/review$/, handler: handleApplicationReview },
+  { method: 'PATCH', re: /^\/applications\/(?<id>\d+)\/cancel$/, handler: handleApplicationCancel },
+
+  { method: 'GET', re: /^\/followups$/, handler: handleFollowupList },
+  { method: 'PATCH', re: /^\/followups\/(?<id>\d+)$/, handler: handleFollowupUpdate },
+
+  { method: 'GET', re: /^\/stats\/overview$/, handler: handleStatsOverview },
+  { method: 'GET', re: /^\/stats\/trend$/, handler: handleStatsTrend },
+
+  { method: 'GET', re: /^\/community\/categories$/, handler: handleCommunityCategories },
+  { method: 'GET', re: /^\/community\/posts$/, handler: handleCommunityPosts },
+  { method: 'POST', re: /^\/community\/posts$/, handler: handleCommunityPostCreate },
+  { method: 'GET', re: /^\/community\/posts\/(?<id>\d+)$/, handler: handleCommunityPostDetail },
+  { method: 'POST', re: /^\/community\/posts\/(?<id>\d+)\/like$/, handler: handleCommunityPostLike },
+  { method: 'POST', re: /^\/community\/posts\/(?<id>\d+)\/comments$/, handler: handleCommunityCommentCreate },
+  { method: 'POST', re: /^\/community\/posts\/(?<id>\d+)\/comments\/(?<cid>\d+)\/like$/, handler: handleCommunityCommentLike },
+  { method: 'DELETE', re: /^\/community\/posts\/(?<id>\d+)\/comments\/(?<cid>\d+)$/, handler: handleCommunityCommentDelete },
+
+  { method: 'GET', re: /^\/updates$/, handler: handleUpdateList },
+  { method: 'POST', re: /^\/updates$/, handler: handleUpdateCreate },
+  { method: 'POST', re: /^\/updates\/(?<id>\d+)\/like$/, handler: handleUpdateLike },
+  { method: 'DELETE', re: /^\/updates\/(?<id>\d+)$/, handler: handleUpdateDelete },
+
+  { method: 'GET', re: /^\/activities$/, handler: handleActivityList },
+  { method: 'GET', re: /^\/activities\/(?<id>\d+)$/, handler: handleActivityDetail },
+  { method: 'POST', re: /^\/activities\/(?<id>\d+)\/like$/, handler: handleActivityLike },
+
+  { method: 'GET', re: /^\/users\/(?<id>\d+)\/profile$/, handler: handleUserProfile },
+  { method: 'GET', re: /^\/users$/, handler: handleUserList },
+  { method: 'PATCH', re: /^\/users\/(?<id>\d+)$/, handler: handleUserUpdate },
+
+  { method: 'GET', re: /^\/org-cert\/my$/, handler: handleOrgCertMy },
+  { method: 'POST', re: /^\/org-cert\/apply$/, handler: handleOrgCertApply },
+  { method: 'GET', re: /^\/org-cert$/, handler: handleOrgCertList },
+  { method: 'PATCH', re: /^\/org-cert\/(?<id>\d+)\/review$/, handler: handleOrgCertReview },
+
+  { method: 'GET', re: /^\/rescue-records$/, handler: handleRescueList },
+  { method: 'POST', re: /^\/rescue-records$/, handler: handleRescueCreate },
+
+  { method: 'GET', re: /^\/videos\/topics$/, handler: handleVideoTopics },
+  { method: 'GET', re: /^\/videos\/search$/, handler: handleVideoSearch },
+
+  { method: 'POST', re: /^\/upload$/, handler: handleUpload },
+  { method: 'GET', re: /^\/uploads\/(?<name>.+)$/, handler: handleLegacyUpload }
+]
+
+// ===========================================================================
+// HTTP 入口
+// ===========================================================================
+function corsHeaders(req: Request): Record<string, string> {
+  const origin = req.headers.get('origin') || '*'
+  return {
+    'Access-Control-Allow-Origin': origin,
+    'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-Requested-With, apikey',
+    'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
+    'Access-Control-Max-Age': '86400',
+    Vary: 'Origin'
+  }
+}
+
+function jsonRes(body: unknown, status: number, cors: Record<string, string>): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json; charset=utf-8', ...cors }
+  })
+}
+
+// 兼容不同的函数前缀写法：
+//   /functions/v1/api/animals、/api/animals、/animals 都解析为 /animals
+function apiPath(url: URL): string {
+  let p = url.pathname || '/'
+  p = p.replace(/^\/functions\/v1\/[^/]+/, '')
+  if (!p.startsWith('/')) p = '/' + p
+  if (p.length > 1) p = p.replace(/\/+$/, '')
+  if (p === '/api') p = '/'
+  else if (p.startsWith('/api/')) p = p.slice(4)
+  return p || '/'
+}
+
+Deno.serve(async (req: Request): Promise<Response> => {
+  const cors = corsHeaders(req)
+  if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors })
+  try {
+    if (!SERVICE_KEY) {
+      console.error('[api] 缺少 SUPABASE_SERVICE_ROLE_KEY / SUPABASE_SECRET_KEY 环境变量')
+      return jsonRes({ code: 500, message: '服务端未配置数据库密钥' }, 500, cors)
+    }
+    const url = new URL(req.url)
+    const path = apiPath(url)
+    const query: Record<string, string> = {}
+    url.searchParams.forEach((v, k) => { if (!(k in query)) query[k] = v })
+    let bodyCache: any
+    const ctx: Ctx = {
+      req, url, query, params: {},
+      body: async () => {
+        if (bodyCache === undefined) bodyCache = await req.json().catch(() => ({}))
+        return bodyCache
+      }
+    }
+    for (const r of ROUTES) {
+      if (r.method !== req.method) continue
+      const m = path.match(r.re)
+      if (!m) continue
+      ctx.params = (m.groups || {}) as Record<string, string>
+      const out = await r.handler(ctx)
+      if (out instanceof Response) {
+        const headers = new Headers(out.headers)
+        for (const [k, v] of Object.entries(cors)) headers.set(k, v)
+        return new Response(out.body, { status: out.status, headers })
+      }
+      return jsonRes(absUrlDeep(out), 200, cors)
+    }
+    return jsonRes({ code: 404, message: '接口不存在' }, 404, cors)
+  } catch (e) {
+    if (e instanceof HttpError) {
+      return jsonRes({ code: e.status, message: e.message, ...(e.extra || {}) }, e.status, cors)
+    }
+    console.error('[api] 未处理异常', e)
+    return jsonRes({ code: 500, message: '服务器错误' }, 500, cors)
+  }
+})

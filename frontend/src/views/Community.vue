@@ -210,14 +210,15 @@ import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { Community, Upload } from '@/api'
 import { toast } from '@/utils/toast'
+import { assetUrl } from '@/utils/assets'
 import Pagination from '@/components/Pagination.vue'
 
 const EMOJI = { 猫咪: '🐱', 狗狗: '🐶', 兔子: '🐰', 鸟类: '🐦', 爬宠: '🦎', 其他: '🐾' }
 // 社区分类卡片与横幅的固定背景图（有则优先展示）
 const CAT_COVER = {
-  猫咪: '/uploads/community-cat.jpg',
-  狗狗: '/uploads/community-dog.jpg',
-  兔子: '/uploads/community-rabbit.jpg'
+  猫咪: assetUrl('/uploads/community-cat.jpg'),
+  狗狗: assetUrl('/uploads/community-dog.jpg'),
+  兔子: assetUrl('/uploads/community-rabbit.jpg')
 }
 const catCover = (c) => (c && (CAT_COVER[c.category] || c.cover)) || null
 // 各分类封面的取景焦点（让猫群 / 柯基 / 兔子在卡片里表达完整）
