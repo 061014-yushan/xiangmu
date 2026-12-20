@@ -18,7 +18,7 @@ export const TOPICS = {
   },
   exotic: {
     key: 'exotic', label: '异宠守护', ico: '🦎', cls: 'exotic',
-    image: assetUrl('/uploads/topic-exotic.jpg'), pos: '52% 34%',
+    image: assetUrl('/uploads/topic-exotic-2.jpg'), pos: '50% 30%',
     short: '守宫 / 卡皮 / 爬宠',
     desc: '守宫缺钙、卡皮巴拉、蜥蜴、鹦鹉等特别伙伴的救助与守护',
     examples: '守宫 · 卡皮巴拉 · 蜥蜴 · 鹦鹉'

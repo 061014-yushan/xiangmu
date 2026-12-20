@@ -855,14 +855,14 @@ textarea { resize: vertical; min-height: 70px; }
 .topic-mini-shade {
   position: absolute; inset: 0; z-index: 1; pointer-events: none;
   background:
-    linear-gradient(90deg, rgba(18,11,7,.88) 0%, rgba(18,11,7,.64) 44%, rgba(18,11,7,.14) 84%),
-    linear-gradient(0deg, rgba(18,11,7,.55), transparent 58%);
+    linear-gradient(90deg, rgba(18,11,7,.66) 0%, rgba(18,11,7,.4) 42%, rgba(18,11,7,.04) 80%),
+    linear-gradient(0deg, rgba(18,11,7,.42), transparent 52%);
 }
 .topic-mini.has-img .topic-mini-main, .topic-mini.has-img .topic-mini-n { position: relative; z-index: 2; }
-.topic-mini.has-img .topic-mini-main b { color: #fff; text-shadow: 0 1px 8px rgba(0,0,0,.55); }
-.topic-mini.has-img .topic-mini-main em { color: rgba(255,255,255,.9); }
+.topic-mini.has-img .topic-mini-main b { color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,.85), 0 2px 10px rgba(0,0,0,.55); }
+.topic-mini.has-img .topic-mini-main em { color: rgba(255,255,255,.96); text-shadow: 0 1px 4px rgba(0,0,0,.75); }
 .topic-mini.has-img .topic-mini-n {
-  align-self: flex-start; color: #fff; background: rgba(0,0,0,.4);
+  align-self: flex-start; color: #fff; background: rgba(0,0,0,.34);
   border: 1px solid rgba(255,255,255,.32); border-radius: 999px; padding: 2px 10px;
   backdrop-filter: blur(4px);
 }
@@ -885,15 +885,15 @@ textarea { resize: vertical; min-height: 70px; }
 .topic-card-shade {
   position: absolute; inset: 0; z-index: 1; pointer-events: none;
   background:
-    linear-gradient(90deg, rgba(18,11,7,.92) 0%, rgba(18,11,7,.8) 52%, rgba(18,11,7,.42) 100%),
-    linear-gradient(0deg, rgba(18,11,7,.6), transparent 58%);
+    linear-gradient(90deg, rgba(18,11,7,.7) 0%, rgba(18,11,7,.48) 44%, rgba(18,11,7,.1) 76%, rgba(18,11,7,0) 100%),
+    linear-gradient(0deg, rgba(18,11,7,.4), transparent 48%);
 }
 .topic-card.has-img .topic-main, .topic-card.has-img .topic-n { position: relative; z-index: 2; }
-.topic-card.has-img .topic-main b { color: #fff; font-size: 18px; text-shadow: 0 1px 8px rgba(0,0,0,.55); }
-.topic-card.has-img .topic-main em { color: #ffe0b8; }
-.topic-card.has-img .topic-main > span { color: rgba(255,255,255,.92); text-shadow: 0 1px 4px rgba(0,0,0,.45); }
+.topic-card.has-img .topic-main b { color: #fff; font-size: 18px; text-shadow: 0 1px 4px rgba(0,0,0,.9), 0 2px 12px rgba(0,0,0,.6); }
+.topic-card.has-img .topic-main em { color: #ffe6c4; text-shadow: 0 1px 4px rgba(0,0,0,.8); }
+.topic-card.has-img .topic-main > span { color: rgba(255,255,255,.97); text-shadow: 0 1px 4px rgba(0,0,0,.85), 0 2px 10px rgba(0,0,0,.5); }
 .topic-card.has-img .topic-n {
-  align-self: flex-start; color: #fff; background: rgba(0,0,0,.4);
+  align-self: flex-start; color: #fff; background: rgba(0,0,0,.34);
   border: 1px solid rgba(255,255,255,.32); border-radius: 999px; padding: 2px 10px;
   backdrop-filter: blur(4px);
 }
