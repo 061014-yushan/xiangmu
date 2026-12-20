@@ -37,9 +37,9 @@
       </div>
       <div class="topic-strip-grid">
         <router-link v-for="t in TOPIC_LIST" :key="t.key" :to="'/topics?topic=' + t.key"
-                      class="topic-mini" :class="[t.cls, { 'has-img': t.image }]">
-          <template v-if="t.image">
-            <img class="topic-mini-bg" :src="t.image" :alt="t.label" />
+                      class="topic-mini" :class="[t.cls, { 'has-img': topicImages(t).length }]">
+          <template v-if="topicImages(t).length">
+            <TopicBackdrop :images="topicImages(t)" img-class="topic-mini-bg" :alt="t.label" :pos="t.pos" />
             <span class="topic-mini-shade"></span>
           </template>
           <span v-else class="topic-mini-ico">{{ t.ico }}</span>
@@ -137,7 +137,8 @@ import AnimalCard from '@/components/AnimalCard.vue'
 import ActivityCard from '@/components/ActivityCard.vue'
 import Pagination from '@/components/Pagination.vue'
 import EmptyState from '@/components/EmptyState.vue'
-import { TOPIC_LIST, ADOPTION_LIST, ADOPTION_TYPES } from '@/utils/topics'
+import TopicBackdrop from '@/components/TopicBackdrop.vue'
+import { TOPIC_LIST, ADOPTION_LIST, ADOPTION_TYPES, topicImages } from '@/utils/topics'
 import { toast } from '@/utils/toast'
 import { useAuthStore } from '@/stores/auth'
 const auth = useAuthStore()

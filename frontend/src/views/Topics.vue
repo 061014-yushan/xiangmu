@@ -11,10 +11,10 @@
     <!-- 三个守护专题：街角守望 / 宠爱接力 / 异宠守护 -->
     <div class="topic-grid">
       <button v-for="t in TOPIC_LIST" :key="t.key" type="button"
-              class="topic-card" :class="[t.cls, { on: topic === t.key, 'has-img': t.image }]"
+              class="topic-card" :class="[t.cls, { on: topic === t.key, 'has-img': topicImages(t).length }]"
               @click="setTopic(t.key)">
-        <template v-if="t.image">
-          <img class="topic-card-bg" :src="t.image" :alt="t.label" />
+        <template v-if="topicImages(t).length">
+          <TopicBackdrop :images="topicImages(t)" img-class="topic-card-bg" :alt="t.label" :pos="t.pos" />
           <span class="topic-card-shade"></span>
         </template>
         <span v-else class="topic-ico">{{ t.ico }}</span>
@@ -65,7 +65,8 @@ import { Animals } from '@/api'
 import AnimalCard from '@/components/AnimalCard.vue'
 import Pagination from '@/components/Pagination.vue'
 import EmptyState from '@/components/EmptyState.vue'
-import { TOPICS, TOPIC_LIST, ADOPTION_TYPES, ADOPTION_LIST } from '@/utils/topics'
+import TopicBackdrop from '@/components/TopicBackdrop.vue'
+import { TOPICS, TOPIC_LIST, ADOPTION_TYPES, ADOPTION_LIST, topicImages } from '@/utils/topics'
 import { toast } from '@/utils/toast'
 
 const route = useRoute()

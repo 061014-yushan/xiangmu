@@ -4,25 +4,29 @@ import { assetUrl } from './assets'
 export const TOPICS = {
   stray: {
     key: 'stray', label: '街角守望', ico: '🐕', cls: 'stray',
+    image: assetUrl('/uploads/topic-stray.jpg'), pos: '50% 42%',
     short: '流浪猫狗等',
     desc: '守望街角、小区、公园里的流浪猫狗，给它们一处落脚的地方',
     examples: '流浪猫 · 流浪狗 · 走失宠物'
   },
   home: {
     key: 'home', label: '宠爱接力', ico: '🏠', cls: 'home',
+    images: [assetUrl('/uploads/topic-home-1.jpg'), assetUrl('/uploads/topic-home-2.jpg')], pos: '50% 36%',
     short: '家养猫狗兔鸟',
     desc: '因出差、搬家、过敏等原因无法继续饲养，把心爱的毛孩托付给下一个家',
     examples: '猫咪 · 狗狗 · 兔子 · 鸟类'
   },
   exotic: {
     key: 'exotic', label: '异宠守护', ico: '🦎', cls: 'exotic',
-    image: assetUrl('/uploads/topic-exotic.jpg'),
+    image: assetUrl('/uploads/topic-exotic.jpg'), pos: '52% 34%',
     short: '守宫 / 卡皮 / 爬宠',
     desc: '守宫缺钙、卡皮巴拉、蜥蜴、鹦鹉等特别伙伴的救助与守护',
     examples: '守宫 · 卡皮巴拉 · 蜥蜴 · 鹦鹉'
   }
 }
 export const TOPIC_LIST = Object.values(TOPICS)
+// 专题背景图列表：单图 image / 多图 images 统一成数组，供背景板组件使用
+export const topicImages = (t) => (t?.images?.length ? t.images : t?.image ? [t.image] : [])
 
 export const ADOPTION_TYPES = {
   stray: {

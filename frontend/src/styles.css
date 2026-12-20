@@ -848,8 +848,9 @@ textarea { resize: vertical; min-height: 70px; }
 .topic-mini-bg {
   position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0;
   object-fit: cover; object-position: 52% 34%; display: block;
-  transition: transform .35s ease;
+  opacity: 0; transition: opacity .7s ease, transform .35s ease;
 }
+.topic-mini-bg.on { opacity: 1; }
 .topic-mini.has-img:hover .topic-mini-bg { transform: scale(1.05); }
 .topic-mini-shade {
   position: absolute; inset: 0; z-index: 1; pointer-events: none;
@@ -877,8 +878,9 @@ textarea { resize: vertical; min-height: 70px; }
 .topic-card-bg {
   position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0;
   object-fit: cover; object-position: 52% 34%; display: block;
-  transition: transform .35s ease;
+  opacity: 0; transition: opacity .7s ease, transform .35s ease;
 }
+.topic-card-bg.on { opacity: 1; }
 .topic-card.has-img:hover .topic-card-bg { transform: scale(1.05); }
 .topic-card-shade {
   position: absolute; inset: 0; z-index: 1; pointer-events: none;
