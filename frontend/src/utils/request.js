@@ -17,11 +17,14 @@ req.interceptors.response.use(
   (err) => {
     const status = err.response?.status
     const msg = err.response?.data?.message || err.message || '请求失败'
-    if (status !== 401 || location.pathname === '/login') toast(msg)
-    if (status === 401 && location.pathname !== '/login') {
+    const base = import.meta.env.BASE_URL || '/'
+    const loginPath = base + 'login'
+    const onLogin = location.pathname === loginPath || location.pathname === '/login'
+    if (status !== 401 || onLogin) toast(msg)
+    if (status === 401 && !onLogin) {
       localStorage.removeItem('token')
       localStorage.removeItem('user')
-      location.href = '/login'
+      location.href = loginPath
     }
     return Promise.reject(new Error(msg))
   }

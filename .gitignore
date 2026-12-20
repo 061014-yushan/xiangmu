@@ -29,3 +29,6 @@ Thumbs.db
 .idea/
 .vscode/
 *.swp
+
+# GitHub Pages 构建产物
+frontend/dist-gh/
