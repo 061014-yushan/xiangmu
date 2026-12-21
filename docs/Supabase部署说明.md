@@ -16,6 +16,11 @@
 
 ## 一、部署 Edge Function（在 Supabase 控制台操作，约 2 分钟）
 
+> **0. 先建「关注 / 私信」新表（首次启用该功能必做）**
+> 打开 <https://supabase.com/dashboard/project/xvniexajqbvmywtkqtqo/sql/new>，把仓库 `db/supabase_follow_messages.sql` 全文粘贴执行一次。
+> 会新建 `public.follows`（关注关系）与 `public.messages`（私信）两张表并开启 RLS。脚本可重复执行。
+> **务必先执行 SQL 再部署新版 Edge Function**：新版 `/users/:id/profile` 会读取关注数，缺表会导致主页接口报错。
+
 1. 打开 <https://supabase.com/dashboard/project/xvniexajqbvmywtkqtqo/functions>，点击 `api` 函数。
 2. 进入代码编辑页（**Code** 标签；若找不到 `api`，用 **Deploy a new function → Via Editor** 新建，名称填 `api`）。
 3. 用仓库里的 `supabase/functions/api/index.ts` **全文覆盖**编辑器中的 `index.ts`，保存。
@@ -63,6 +68,7 @@ curl -s -X POST $BASE/auth/login -H 'Content-Type: application/json' \
 
 ## 三、新版函数做了哪些调整
 
+- **v2.1.0 关注与私信**（依赖 `db/supabase_follow_messages.sql`）：新增 `follows`、`messages` 表；新增 `POST/DELETE /users/:id/follow`、`GET /users/:id/followers|following`、`GET /users/me/following-ids`、`GET /messages/unread|conversations|with/:id`、`POST /messages`；`GET /users/:id/profile` 增加 `followers / following / follow` 字段。规则：关注对方后才能发私信；对方回关前最多 1 条（403 + `limitReached`），互关后不限；取关后若不再是互关，恢复 1 条限制且历史已发条数不清零。
 - **接口全覆盖**：`/auth`、`/animals`、`/animals/meta/summary`、`/applications`、`/followups`、`/users`、`/stats`、`/community`、`/updates`、`/activities`、`/org-cert`、`/rescue-records`、`/videos`、`/upload`、`/health` 与本地 Express 后端行为一致（含权限、实名校验、错误文案、分页）。
 - **图片统一转绝对地址**：所有返回数据中的 `cover_image`、`image_path`、`animal_cover`、`cover`、`covers`、`cover_images` 会由统一出口把 `/uploads/xxx` 转成 `https://.../storage/v1/object/public/files/uploads/xxx`。
 - **上传写入 Storage**：`POST /upload` 需登录 + 实名，校验图片类型与 5MB 限制，写入公开桶 `files/uploads/`，返回 `{ url: 绝对地址, path: '/uploads/xxx' }`；数据库里统一保存为 `/uploads/xxx` 相对路径，读取时再转绝对地址。

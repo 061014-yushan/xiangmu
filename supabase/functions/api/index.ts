@@ -198,6 +198,25 @@ async function getUsersByIds(ids: Array<number | null | undefined>): Promise<Map
   const rows = await dbSelect('users', { select: 'id,username,name,phone,role,verified,org_verified,org_name', id: inList(uniq) })
   return new Map(rows.map((r) => [Number(r.id), r]))
 }
+// 公开资料（不含手机号等隐私字段）
+async function getPublicUsersByIds(ids: Array<number | null | undefined>): Promise<Map<number, any>> {
+  const uniq = [...new Set(ids.filter((x): x is number => x !== null && x !== undefined && !Number.isNaN(Number(x))).map(Number))]
+  if (!uniq.length) return new Map()
+  const rows = await dbSelect('users', {
+    select: 'id,name,role,verified,org_verified,org_name,created_at,disabled', id: inList(uniq)
+  })
+  const list = rows.map((r) => ({ ...r, verified: !!r.verified, org_verified: !!r.org_verified }))
+  return new Map(list.map((r) => [Number(r.id), r]))
+}
+async function getPublicUser(id: number): Promise<any | null> {
+  const rows = await dbSelect('users', {
+    select: 'id,name,role,verified,org_verified,org_name,created_at,disabled', id: `eq.${id}`, limit: 1
+  })
+  const u = rows[0]
+  if (!u || u.disabled) return null
+  const { disabled: _disabled, ...pub } = u
+  return { ...pub, verified: !!pub.verified, org_verified: !!pub.org_verified }
+}
 async function getAnimalsByIds(ids: Array<number | null | undefined>): Promise<Map<number, any>> {
   const uniq = [...new Set(ids.filter((x): x is number => x !== null && x !== undefined && !Number.isNaN(Number(x))).map(Number))]
   if (!uniq.length) return new Map()
@@ -264,6 +283,18 @@ async function requireAuth(req: Request): Promise<AuthUser> {
 function requireRole(u: AuthUser, ...roles: string[]) {
   if (!roles.includes(u.role)) throw new HttpError(403, '无权限执行该操作')
 }
+// 可选登录：带了有效 token 就返回用户，没带 / 过期返回 null（公开接口补充「我是否已关注」等个性化信息）
+async function optionalAuth(req: Request): Promise<AuthUser | null> {
+  const h = req.headers.get('authorization') || ''
+  const token = h.startsWith('Bearer ') ? h.slice(7).trim() : ''
+  if (!token) return null
+  try {
+    const p = await verifyToken(token)
+    return { id: Number(p.id), username: String(p.username || ''), role: String(p.role || 'user') }
+  } catch {
+    return null
+  }
+}
 async function requireVerified(u: AuthUser, msg = '涉及宠物安全，请先完成实名认证') {
   const rows = await dbSelect('users', { select: 'verified', id: `eq.${u.id}`, limit: 1 })
   if (!rows[0] || !rows[0].verified) throw new HttpError(403, msg, { needVerify: true })
@@ -311,12 +342,13 @@ interface Ctx {
 function handleRoot() {
   return ok({
     name: '毛孩之家 · 社区宠物救助与领养平台 API',
-    version: '2.0.0',
+    version: '2.1.0',
     time: now(),
     storageBucket: STORAGE_BUCKET,
     endpoints: ['/health', '/animals', '/animals/meta/summary', '/applications/mine', '/followups', '/stats/overview',
-      '/community/categories', '/community/posts', '/updates', '/activities', '/users/:id/profile', '/org-cert/my',
-      '/rescue-records', '/videos/topics', '/videos/search', '/upload', '/auth/login']
+      '/community/categories', '/community/posts', '/updates', '/activities', '/users/:id/profile', '/users/:id/follow',
+      '/users/:id/followers', '/users/:id/following', '/messages/conversations', '/messages/with/:id', '/messages/unread',
+      '/org-cert/my', '/rescue-records', '/videos/topics', '/videos/search', '/upload', '/auth/login']
   }, '毛孩之家 API 运行中')
 }
 
@@ -1097,6 +1129,7 @@ async function handleActivityLike(ctx: Ctx) {
 // ---------------------------------- 用户 ----------------------------------
 async function handleUserProfile(ctx: Ctx) {
   const id = parseInt(ctx.params.id)
+  const me = await optionalAuth(ctx.req)
   const uRow = (await dbSelect('users', {
     select: 'id,name,role,verified,org_verified,org_name,created_at', id: `eq.${id}`, limit: 1
   }))[0]
@@ -1124,7 +1157,16 @@ async function handleUserProfile(ctx: Ctx) {
     return { ...x, animal_name: a?.name ?? null, animal_type: a?.type ?? null }
   })
   const likes = posts.reduce((s, p) => s + Number(p.likes || 0), 0) + updates.reduce((s, x) => s + Number(x.likes || 0), 0)
-  return ok({ user: uRow, posts, updates, counts: { posts: posts.length, updates: updates.length, likes } })
+  const [followers, following, follow] = await Promise.all([
+    dbCount('follows', { following_id: `eq.${id}` }),
+    dbCount('follows', { follower_id: `eq.${id}` }),
+    followRelation(me?.id ?? null, id)
+  ])
+  return ok({
+    user: uRow, posts, updates,
+    counts: { posts: posts.length, updates: updates.length, likes, followers, following },
+    followers, following, follow
+  })
 }
 
 async function handleUserList(ctx: Ctx) {
@@ -1159,6 +1201,203 @@ async function handleUserUpdate(ctx: Ctx) {
   if (b.disabled !== undefined && b.disabled !== null) patch.disabled = b.disabled ? 1 : 0
   if (Object.keys(patch).length) await dbUpdate('users', { id: `eq.${id}` }, patch, 'id')
   return ok()
+}
+
+// ---------------------------------- 关注 / 私信 ----------------------------------
+// 规则：关注对方后才能发私信；对方回关（互相关注）前最多发 1 条，互关后不限条数。
+// 取关后若不再是互关，重新按「最多 1 条」判断（历史已发条数不清零，防止取关重关绕过限制）。
+const MAX_UNMUTUAL_MESSAGES = 1
+
+function buildRelation(is_following: boolean, follows_me: boolean, sent_count: number) {
+  const mutual = is_following && follows_me
+  const can_send = is_following && (mutual || sent_count < MAX_UNMUTUAL_MESSAGES)
+  let reason = 'ok'
+  if (!is_following) reason = follows_me ? 'follow_back' : 'need_follow'
+  else if (!mutual && sent_count >= MAX_UNMUTUAL_MESSAGES) reason = 'limit_reached'
+  return {
+    is_following, follows_me, mutual, sent_count,
+    remaining: mutual ? null : Math.max(0, MAX_UNMUTUAL_MESSAGES - sent_count),
+    can_send, reason
+  }
+}
+
+async function followRelation(meId: number | null, otherId: number) {
+  if (!meId) {
+    return { is_following: false, follows_me: false, mutual: false, sent_count: 0, remaining: 1, can_send: false, reason: 'login_required' }
+  }
+  const [a, b, c] = await Promise.all([
+    dbCount('follows', { follower_id: `eq.${meId}`, following_id: `eq.${otherId}` }),
+    dbCount('follows', { follower_id: `eq.${otherId}`, following_id: `eq.${meId}` }),
+    dbCount('messages', { sender_id: `eq.${meId}`, receiver_id: `eq.${otherId}` })
+  ])
+  return buildRelation(a > 0, b > 0, c)
+}
+
+async function handleUserFollow(ctx: Ctx) {
+  const u = await requireAuth(ctx.req)
+  const targetId = parseInt(ctx.params.id)
+  if (!targetId) throw new HttpError(404, '用户不存在')
+  if (targetId === u.id) throw new HttpError(422, '不能关注自己')
+  const target = await getPublicUser(targetId)
+  if (!target) throw new HttpError(404, '用户不存在')
+  const exist = await dbCount('follows', { follower_id: `eq.${u.id}`, following_id: `eq.${targetId}` })
+  if (!exist) await dbInsert('follows', { follower_id: u.id, following_id: targetId })
+  const [followers, relation] = await Promise.all([
+    dbCount('follows', { following_id: `eq.${targetId}` }),
+    followRelation(u.id, targetId)
+  ])
+  return ok({ following: true, followers, relation }, '已关注')
+}
+
+async function handleUserUnfollow(ctx: Ctx) {
+  const u = await requireAuth(ctx.req)
+  const targetId = parseInt(ctx.params.id)
+  if (!targetId) throw new HttpError(404, '用户不存在')
+  if (targetId === u.id) throw new HttpError(422, '不能取消关注自己')
+  const target = await getPublicUser(targetId)
+  if (!target) throw new HttpError(404, '用户不存在')
+  await dbDelete('follows', { follower_id: `eq.${u.id}`, following_id: `eq.${targetId}` })
+  const [followers, relation] = await Promise.all([
+    dbCount('follows', { following_id: `eq.${targetId}` }),
+    followRelation(u.id, targetId)
+  ])
+  return ok({ following: false, followers, relation }, '已取消关注')
+}
+
+async function handleMyFollowingIds(ctx: Ctx) {
+  const u = await requireAuth(ctx.req)
+  const rows = await dbSelect('follows', { select: 'following_id', follower_id: `eq.${u.id}` })
+  return ok({ ids: rows.map((r) => Number(r.following_id)) })
+}
+
+async function handleUserFollowList(ctx: Ctx, kind: 'followers' | 'following') {
+  const userId = parseInt(ctx.params.id)
+  if (!userId) throw new HttpError(404, '用户不存在')
+  const target = await getPublicUser(userId)
+  if (!target) throw new HttpError(404, '用户不存在')
+  const p = Math.max(1, parseInt(ctx.query.page) || 1)
+  const ps = Math.min(50, Math.max(1, parseInt(ctx.query.pageSize) || 20))
+  const isFollowers = kind === 'followers'
+  const whereCol = isFollowers ? 'following_id' : 'follower_id'
+  const pickCol = isFollowers ? 'follower_id' : 'following_id'
+  const total = await dbCount('follows', { [whereCol]: `eq.${userId}` })
+  const rows = await dbSelect('follows', {
+    [whereCol]: `eq.${userId}`, order: `created_at.desc,${pickCol}.desc`, limit: ps, offset: (p - 1) * ps
+  })
+  const ids = rows.map((r) => Number(r[pickCol]))
+  const umap = await getPublicUsersByIds(ids)
+  const me = await optionalAuth(ctx.req)
+  let mine = new Set<number>()
+  if (me && ids.length) {
+    const mr = await dbSelect('follows', { follower_id: `eq.${me.id}`, following_id: inList(ids) })
+    mine = new Set(mr.map((r) => Number(r.following_id)))
+  }
+  const list = rows.map((r) => {
+    const uid = Number(r[pickCol])
+    const x = umap.get(uid)
+    if (!x || x.disabled) return null
+    const { disabled: _disabled, ...pub } = x
+    return { ...pub, followed_at: r.created_at, is_following: mine.has(uid) }
+  }).filter(Boolean)
+  return ok({ list, total, page: p, pageSize: ps })
+}
+
+async function handleMessagesUnread(ctx: Ctx) {
+  const u = await requireAuth(ctx.req)
+  const count = await dbCount('messages', { receiver_id: `eq.${u.id}`, is_read: 'eq.0' })
+  return ok({ count })
+}
+
+async function handleMessageConversations(ctx: Ctx) {
+  const u = await requireAuth(ctx.req)
+  const rows = await dbSelect('messages', {
+    or: `(sender_id.eq.${u.id},receiver_id.eq.${u.id})`, order: 'id.desc'
+  })
+  if (!rows.length) return ok({ list: [], total_unread: 0 })
+  const peerMap = new Map<number, { last: any; unread: number }>()
+  for (const m of rows) {
+    const peer = Number(m.sender_id) === u.id ? Number(m.receiver_id) : Number(m.sender_id)
+    let item = peerMap.get(peer)
+    if (!item) { item = { last: m, unread: 0 }; peerMap.set(peer, item) }
+    if (Number(m.receiver_id) === u.id && !m.is_read) item.unread += 1
+  }
+  const peerIds = [...peerMap.keys()]
+  const [umap, myFollowingRows, myFollowerRows, sentRows] = await Promise.all([
+    getPublicUsersByIds(peerIds),
+    dbSelect('follows', { follower_id: `eq.${u.id}`, following_id: inList(peerIds) }),
+    dbSelect('follows', { following_id: `eq.${u.id}`, follower_id: inList(peerIds) }),
+    dbSelect('messages', { select: 'receiver_id', sender_id: `eq.${u.id}` })
+  ])
+  const followingSet = new Set(myFollowingRows.map((r) => Number(r.following_id)))
+  const followerSet = new Set(myFollowerRows.map((r) => Number(r.follower_id)))
+  const sentMap = new Map<number, number>()
+  for (const r of sentRows) sentMap.set(Number(r.receiver_id), (sentMap.get(Number(r.receiver_id)) || 0) + 1)
+
+  const list: any[] = []
+  for (const [peer, item] of peerMap) {
+    const user = umap.get(peer)
+    if (!user || user.disabled) continue
+    const { disabled: _disabled, ...pub } = user
+    const rel = buildRelation(followingSet.has(peer), followerSet.has(peer), sentMap.get(peer) || 0)
+    list.push({
+      user: pub,
+      last_message: {
+        id: item.last.id, sender_id: item.last.sender_id, receiver_id: item.last.receiver_id,
+        content: item.last.content, is_read: !!item.last.is_read, created_at: item.last.created_at
+      },
+      unread: item.unread,
+      ...rel
+    })
+  }
+  const total_unread = list.reduce((s, c) => s + c.unread, 0)
+  return ok({ list, total_unread })
+}
+
+async function handleMessageWith(ctx: Ctx) {
+  const u = await requireAuth(ctx.req)
+  const targetId = parseInt(ctx.params.id)
+  if (!targetId) throw new HttpError(404, '用户不存在')
+  if (targetId === u.id) throw new HttpError(422, '不能给自己发私信')
+  const user = await getPublicUser(targetId)
+  if (!user) throw new HttpError(404, '用户不存在')
+
+  // 打开会话即把对方发来的未读标为已读
+  await dbUpdate('messages', {
+    sender_id: `eq.${targetId}`, receiver_id: `eq.${u.id}`, is_read: 'eq.0'
+  }, { is_read: 1 }, 'id')
+  const rows = await dbSelect('messages', {
+    or: `(sender_id.eq.${u.id},receiver_id.eq.${u.id})`, order: 'id.asc'
+  })
+  const messages = rows
+    .filter((m) => (Number(m.sender_id) === u.id && Number(m.receiver_id) === targetId) ||
+                   (Number(m.sender_id) === targetId && Number(m.receiver_id) === u.id))
+    .map((m) => ({ ...m, is_read: !!m.is_read }))
+  const relation = await followRelation(u.id, targetId)
+  return ok({ user, relation, messages })
+}
+
+async function handleMessageSend(ctx: Ctx) {
+  const u = await requireAuth(ctx.req)
+  const b = (await ctx.body()) || {}
+  const receiverId = parseInt(b.receiver_id)
+  const content = String(b.content == null ? '' : b.content).trim()
+  if (!receiverId) throw new HttpError(422, '收件人不能为空')
+  if (receiverId === u.id) throw new HttpError(422, '不能给自己发私信')
+  if (!content) throw new HttpError(422, '消息内容不能为空')
+  if (content.length > 500) throw new HttpError(422, '消息最多 500 字')
+  const target = await getPublicUser(receiverId)
+  if (!target) throw new HttpError(404, '用户不存在')
+
+  const relation = await followRelation(u.id, receiverId)
+  if (!relation.is_following) {
+    throw new HttpError(403, '请先关注对方再发送私信', { needFollow: true, reason: 'need_follow', relation })
+  }
+  if (!relation.mutual && relation.sent_count >= MAX_UNMUTUAL_MESSAGES) {
+    throw new HttpError(403, '对方回关前，你只能发送 1 条消息', { limitReached: true, reason: 'limit_reached', relation })
+  }
+  const [row] = await dbInsert('messages', { sender_id: u.id, receiver_id: receiverId, content })
+  const nextRelation = await followRelation(u.id, receiverId)
+  return ok({ message: { ...row, is_read: !!row.is_read }, relation: nextRelation }, '发送成功')
 }
 
 // ---------------------------------- 企业 / 机构认证 ----------------------------------
@@ -1507,8 +1746,18 @@ const ROUTES: Array<{ method: string; re: RegExp; handler: Handler }> = [
   { method: 'POST', re: /^\/activities\/(?<id>\d+)\/like$/, handler: handleActivityLike },
 
   { method: 'GET', re: /^\/users\/(?<id>\d+)\/profile$/, handler: handleUserProfile },
+  { method: 'GET', re: /^\/users\/me\/following-ids$/, handler: handleMyFollowingIds },
+  { method: 'POST', re: /^\/users\/(?<id>\d+)\/follow$/, handler: handleUserFollow },
+  { method: 'DELETE', re: /^\/users\/(?<id>\d+)\/follow$/, handler: handleUserUnfollow },
+  { method: 'GET', re: /^\/users\/(?<id>\d+)\/followers$/, handler: (ctx) => handleUserFollowList(ctx, 'followers') },
+  { method: 'GET', re: /^\/users\/(?<id>\d+)\/following$/, handler: (ctx) => handleUserFollowList(ctx, 'following') },
   { method: 'GET', re: /^\/users$/, handler: handleUserList },
   { method: 'PATCH', re: /^\/users\/(?<id>\d+)$/, handler: handleUserUpdate },
+
+  { method: 'GET', re: /^\/messages\/unread$/, handler: handleMessagesUnread },
+  { method: 'GET', re: /^\/messages\/conversations$/, handler: handleMessageConversations },
+  { method: 'GET', re: /^\/messages\/with\/(?<id>\d+)$/, handler: handleMessageWith },
+  { method: 'POST', re: /^\/messages$/, handler: handleMessageSend },
 
   { method: 'GET', re: /^\/org-cert\/my$/, handler: handleOrgCertMy },
   { method: 'POST', re: /^\/org-cert\/apply$/, handler: handleOrgCertApply },

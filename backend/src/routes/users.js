@@ -1,9 +1,11 @@
 const router = require('express').Router()
 const db = require('../db')
-const { authRequired, roleRequired } = require('../auth')
+const { authRequired, authOptional, roleRequired } = require('../auth')
+const { relationOf, followCounts } = require('../social')
 
 // 个人主页（公开）：展示该用户发布的社区动态 + 毛孩日记，不暴露手机号/身份证
-router.get('/:id/profile', (req, res) => {
+// 带登录 token 时额外返回「我是否关注了 TA / TA 是否关注了我 / 还能发几条私信」
+router.get('/:id/profile', authOptional, (req, res) => {
   const u = db.prepare('SELECT id,name,role,verified,org_verified,org_name,created_at FROM users WHERE id=?').get(req.params.id)
   if (!u) return res.status(404).json({ code: 404, message: '用户不存在' })
   u.verified = !!u.verified
@@ -20,9 +22,17 @@ router.get('/:id/profile', (req, res) => {
       FROM updates up LEFT JOIN animals a ON a.id=up.animal_id
      WHERE up.author_id=? ORDER BY up.created_at DESC, up.id DESC LIMIT 100
   `).all(u.id)
+  const counts = {
+    posts: posts.length, updates: updates.length,
+    likes: posts.reduce((s, p) => s + p.likes, 0) + updates.reduce((s, x) => s + x.likes, 0)
+  }
+  const fc = followCounts(db, u.id)
   res.json({ code: 0, message: 'ok', data: {
     user: u, posts, updates,
-    counts: { posts: posts.length, updates: updates.length, likes: posts.reduce((s, p) => s + p.likes, 0) + updates.reduce((s, x) => s + x.likes, 0) }
+    counts: { ...counts, ...fc },
+    followers: fc.followers,
+    following: fc.following,
+    follow: relationOf(db, req.user?.id || null, u.id)
   } })
 })
 

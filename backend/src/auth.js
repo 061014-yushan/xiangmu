@@ -20,6 +20,16 @@ function authRequired(req, res, next) {
   }
 }
 
+// 可选登录：带了有效 token 就解析出 req.user，没带或过期也放行（用于公开接口补充「我是否已关注」等个性化信息）
+function authOptional(req, res, next) {
+  const h = req.headers.authorization || ''
+  const token = h.startsWith('Bearer ') ? h.slice(7) : null
+  if (token) {
+    try { req.user = jwt.verify(token, SECRET) } catch (e) { /* 游客视角 */ }
+  }
+  next()
+}
+
 // msg 可定制提示语（如"登记救助"场景）；统一返回 needVerify 供前端引导实名
 function verifiedRequired(msg = '涉及宠物安全，请先完成实名认证') {
   return (req, res, next) => {
@@ -43,6 +53,7 @@ function roleRequired(...roles) {
 module.exports = {
   sign,
   authRequired,
+  authOptional,
   roleRequired,
   verifiedRequired,
   hash: (p) => bcrypt.hashSync(p, 10),

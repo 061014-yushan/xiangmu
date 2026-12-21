@@ -75,6 +75,23 @@ export const Profiles = {
   get: (id) => api.get(`/api/users/${id}/profile`)
 }
 
+// 关注 / 粉丝（关注后才能发私信；对方回关前只能发 1 条）
+export const Social = {
+  follow: (id) => api.post(`/api/users/${id}/follow`),
+  unfollow: (id) => api.delete(`/api/users/${id}/follow`),
+  followers: (id, params) => api.get(`/api/users/${id}/followers`, { params }),
+  following: (id, params) => api.get(`/api/users/${id}/following`, { params }),
+  myFollowingIds: () => api.get('/api/users/me/following-ids')
+}
+
+// 私信
+export const Messages = {
+  unread: () => api.get('/api/messages/unread'),
+  conversations: () => api.get('/api/messages/conversations'),
+  with: (userId) => api.get(`/api/messages/with/${userId}`),
+  send: (data) => api.post('/api/messages', data)
+}
+
 // 企业 / 救助机构认证（个人中心申请 → 管理员审核）
 export const OrgCert = {
   my: () => api.get('/api/org-cert/my'),

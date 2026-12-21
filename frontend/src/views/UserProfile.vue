@@ -11,8 +11,23 @@
           <span v-if="d.user.org_verified" class="badge-org" :title="d.user.org_name">🏥 {{ d.user.org_name || '认证机构' }}</span>
         </div>
         <p class="muted small">{{ isMe ? '这是你的个人主页，这里可以看到你发布的全部动态' : 'TA 在毛孩之家发布的动态' }} · {{ fmtDate(d.user.created_at) }} 加入</p>
+        <div v-if="!isMe" class="prof-actions">
+          <button type="button" class="btn sm" :class="{ ghost: follow.is_following }" :disabled="followBusy"
+                  :title="follow.is_following ? '点击取消关注' : ''" @click="toggleFollow">
+            {{ followBtnText }}
+          </button>
+          <button type="button" class="btn sm ghost" :disabled="followBusy" @click="openChat">{{ chatBtnText }}</button>
+          <span v-if="follow.mutual" class="tag approved">🤝 已互相关注</span>
+          <span v-else-if="follow.follows_me" class="tag available">👋 TA 关注了你</span>
+        </div>
       </div>
       <div class="prof-stats">
+        <button type="button" class="prof-stat" title="查看关注者" @click="openFollowList('followers')">
+          <b>{{ d.followers ?? 0 }}</b><span>关注者</span>
+        </button>
+        <button type="button" class="prof-stat" title="查看正在关注" @click="openFollowList('following')">
+          <b>{{ d.following ?? 0 }}</b><span>正在关注</span>
+        </button>
         <div><b>{{ d.counts.posts }}</b><span>社区动态</span></div>
         <div><b>{{ d.counts.updates }}</b><span>毛孩日记</span></div>
         <div><b>{{ d.counts.likes }}</b><span>获赞</span></div>
@@ -164,6 +179,37 @@
       </div>
     </div>
 
+    <!-- 关注者 / 正在关注 列表弹窗 -->
+    <div v-if="fl.show" class="modal-mask" @click.self="fl.show = false">
+      <div class="modal follow-modal">
+        <div class="pm-head">
+          <div class="pm-logo">{{ fl.type === 'followers' ? '👥' : '💛' }}</div>
+          <div class="pm-titles">
+            <h3>{{ d.user.name }} 的{{ flTitle }}</h3>
+            <p>共 {{ fl.total }} 人</p>
+          </div>
+          <button type="button" class="pm-x" @click="fl.show = false">✕</button>
+        </div>
+        <div class="follow-list">
+          <div v-if="fl.loading" class="muted small follow-empty">加载中...</div>
+          <div v-else-if="!fl.list.length" class="muted small follow-empty">暂时还没有{{ flTitle }}～</div>
+          <div v-for="u in fl.list" :key="u.id" class="follow-row">
+            <span class="avatar">{{ (u.name || 'U').slice(0, 1) }}</span>
+            <div class="follow-who">
+              <router-link :to="'/users/' + u.id" class="prof-author" @click="fl.show = false">{{ u.name }}</router-link>
+              <span class="chip">{{ ROLE[u.role] || u.role }}</span>
+              <span v-if="u.verified" class="badge-verified">✓ 已实名</span>
+              <span v-if="u.org_verified" class="badge-org" :title="u.org_name">🏥 {{ u.org_name || '认证机构' }}</span>
+            </div>
+            <button
+              v-if="auth.user?.id !== u.id" type="button" class="btn sm"
+              :class="{ ghost: u.is_following }" :disabled="followBusy" @click="toggleModalFollow(u)"
+            >{{ u.is_following ? '已关注' : '+ 关注' }}</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <div v-if="viewer" class="img-viewer" @click="viewer = ''"><img :src="viewer" /></div>
   </div>
   <div v-else class="empty">加载中...</div>
@@ -171,9 +217,9 @@
 
 <script setup>
 import { ref, computed, onMounted, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
-import { Profiles, OrgCert } from '@/api'
+import { Profiles, OrgCert, Social } from '@/api'
 import { ROLE } from '@/utils/labels'
 import EmptyState from '@/components/EmptyState.vue'
 import HealthCard from '@/components/HealthCard.vue'
@@ -182,6 +228,7 @@ import { toast } from '@/utils/toast'
 const EMOJI = { 猫咪: '🐱', 狗狗: '🐶', 兔子: '🐰', 鸟类: '🐦', 爬宠: '🦎', 其他: '🐾' }
 const EMOJI_A = { cat: '🐱', dog: '🐶', other: '🐾' }
 const route = useRoute()
+const router = useRouter()
 const auth = useAuthStore()
 const d = ref(null)
 const tab = ref('posts')
@@ -200,6 +247,85 @@ const isMe = computed(() => !!auth.user && Number(auth.user.id) === Number(route
 function fmtDate(s) { return s ? String(s).slice(0, 10) : '' }
 function fmtTime(s) { return s ? String(s).slice(0, 16) : '' }
 function toggle(p) { opened.value = opened.value === p.id ? null : p.id }
+
+// ---------- 关注 / 私信 ----------
+const followBusy = ref(false)
+const follow = computed(() => d.value?.follow || {
+  is_following: false, follows_me: false, mutual: false,
+  sent_count: 0, remaining: 1, can_send: false, reason: 'login_required'
+})
+const followBtnText = computed(() => {
+  const f = follow.value
+  if (f.is_following) return '已关注'
+  return f.follows_me ? '回关 TA' : '+ 关注'
+})
+const chatBtnText = computed(() => {
+  const f = follow.value
+  if (f.is_following) return '💬 发私信'
+  return f.follows_me ? '💬 回关并私信' : '💬 关注并私信'
+})
+function goLogin() { router.push({ path: '/login', query: { redirect: route.fullPath } }) }
+function applyFollowResult(res) {
+  if (!d.value) return
+  d.value.follow = res.relation
+  d.value.followers = res.followers
+  if (d.value.counts) d.value.counts.followers = res.followers
+}
+async function toggleFollow() {
+  if (!auth.isLoggedIn) return goLogin()
+  if (!d.value || followBusy.value) return
+  followBusy.value = true
+  try {
+    const uid = d.value.user.id
+    const res = follow.value.is_following ? (await Social.unfollow(uid)).data : (await Social.follow(uid)).data
+    applyFollowResult(res)
+    if (res.following) toast(res.relation.mutual ? '已回关，现在可以无限畅聊了' : '已关注 TA，可以给 TA 发私信了', 'ok')
+    else toast('已取消关注', 'ok')
+  } catch { /* 统一提示 */ }
+  followBusy.value = false
+}
+// 发私信：还没关注时先自动关注（含「回关并私信」），再进入私信页；未回关前只能发 1 条
+async function openChat() {
+  if (!auth.isLoggedIn) return goLogin()
+  if (!d.value || followBusy.value) return
+  const uid = d.value.user.id
+  if (!follow.value.is_following) {
+    followBusy.value = true
+    try {
+      const res = (await Social.follow(uid)).data
+      applyFollowResult(res)
+      toast(res.relation.mutual ? '已回关，去发私信吧' : '已关注对方，去发私信吧', 'ok')
+    } catch { followBusy.value = false; return }
+    followBusy.value = false
+  }
+  router.push({ path: '/messages', query: { to: String(uid) } })
+}
+
+// 关注者 / 正在关注列表
+const fl = ref({ show: false, type: 'followers', list: [], total: 0, loading: false })
+const flTitle = computed(() => fl.value.type === 'followers' ? '关注者' : '正在关注')
+async function openFollowList(type) {
+  fl.value = { show: true, type, list: [], total: 0, loading: true }
+  try {
+    const api = type === 'followers' ? Social.followers : Social.following
+    const data = (await api(route.params.id, { pageSize: 50 })).data
+    if (fl.value.type !== type) return
+    fl.value.list = data.list || []
+    fl.value.total = data.total || 0
+  } catch { /* 统一提示 */ }
+  fl.value.loading = false
+}
+async function toggleModalFollow(u) {
+  if (!auth.isLoggedIn) { fl.value.show = false; return goLogin() }
+  if (followBusy.value) return
+  followBusy.value = true
+  try {
+    const res = u.is_following ? (await Social.unfollow(u.id)).data : (await Social.follow(u.id)).data
+    u.is_following = !!res.following
+    toast(res.following ? '已关注' : '已取消关注', 'ok')
+  } catch { /* 统一提示 */ }
+  followBusy.value = false
+}
 
 async function loadCert() {
   if (!isMe.value) { cert.value = null; return }
@@ -235,6 +361,6 @@ async function load() {
   try { d.value = (await Profiles.get(route.params.id)).data }
   catch { /* 统一提示 */ }
 }
-watch(() => route.params.id, () => { load(); loadCert() })
+watch(() => route.params.id, () => { load(); loadCert(); fl.value.show = false })
 onMounted(() => { load(); loadCert() })
 </script>

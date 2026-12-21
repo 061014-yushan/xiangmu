@@ -9,6 +9,9 @@
         <nav class="nav">
           <router-link to="/" :class="{ active: navOn('/') }">首页</router-link>
           <router-link to="/community" :class="{ active: navOn('/community') }">社区</router-link>
+          <router-link v-if="auth.isLoggedIn" to="/messages" :class="{ active: navOn('/messages') }">
+            消息<span v-if="msg.unread" class="nav-badge">{{ msg.unread > 99 ? '99+' : msg.unread }}</span>
+          </router-link>
           <router-link to="/topics" :class="{ active: navOn('/topics') }">守护驿站</router-link>
           <router-link to="/updates" :class="{ active: navOn('/updates') }">毛孩日记</router-link>
           <router-link to="/videos" :class="{ active: navOn('/videos') }">守护课堂</router-link>
@@ -50,11 +53,23 @@
   </div>
 </template>
 <script setup>
+import { onMounted, onBeforeUnmount, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import { useMessageStore } from '@/stores/messages'
 const auth = useAuthStore()
+const msg = useMessageStore()
 const route = useRoute()
 const router = useRouter()
+
+// 登录后轮询私信未读数（导航「消息」角标）；退出登录时停止并清零
+onMounted(() => { if (auth.isLoggedIn) msg.startPolling(); else msg.setUnread(0) })
+onBeforeUnmount(() => msg.stopPolling())
+watch(() => auth.token, (t) => {
+  if (t) msg.startPolling()
+  else { msg.stopPolling(); msg.setUnread(0) }
+})
+watch(() => route.fullPath, () => { if (auth.isLoggedIn) msg.refresh() })
 // 当前栏目高亮：详情页归属到对应栏目，避免「我的救助」与「救助登记」同时亮
 function navOn(p) {
   const path = route.path

@@ -208,6 +208,30 @@ CREATE TABLE IF NOT EXISTS activities (
 );
 CREATE INDEX IF NOT EXISTS idx_activities_status_time ON activities(status, created_at DESC);
 
+-- 11. 关注表（粉丝关系） -------------------------------------
+-- 关注某人后可以给 TA 发私信；对方回关（互相关注）前只能发 1 条
+CREATE TABLE IF NOT EXISTS follows (
+  follower_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,  -- 关注者
+  following_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,  -- 被关注者
+  created_at   TEXT    NOT NULL DEFAULT (datetime('now','localtime')),
+  PRIMARY KEY (follower_id, following_id),
+  CHECK (follower_id <> following_id)                                   -- 不能关注自己
+);
+CREATE INDEX IF NOT EXISTS idx_follows_following ON follows(following_id);
+
+-- 12. 私信表（深度交流） --------------------------------------
+CREATE TABLE IF NOT EXISTS messages (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  sender_id   INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  receiver_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  content     TEXT    NOT NULL CHECK (length(content) BETWEEN 1 AND 500),
+  is_read     INTEGER NOT NULL DEFAULT 0 CHECK (is_read IN (0,1)),
+  created_at  TEXT    NOT NULL DEFAULT (datetime('now','localtime')),
+  CHECK (sender_id <> receiver_id)                                      -- 不能给自己发私信
+);
+CREATE INDEX IF NOT EXISTS idx_messages_pair ON messages(sender_id, receiver_id, id);
+CREATE INDEX IF NOT EXISTS idx_messages_receiver_unread ON messages(receiver_id, is_read);
+
 -- ============================================================
 -- 迁移差异说明（若改用 MySQL / PostgreSQL）
 -- 1) 自增主键：MySQL 用 `INT AUTO_INCREMENT`，PG 用 `SERIAL`/`GENERATED ALWAYS AS IDENTITY`

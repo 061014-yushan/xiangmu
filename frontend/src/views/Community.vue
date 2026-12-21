@@ -66,6 +66,13 @@
           <div class="post-meta">
             <span class="avatar">{{ p.author_name.slice(0, 1) }}</span>
             <router-link :to="'/users/' + p.author_id" class="prof-author">{{ p.author_name }}</router-link>
+            <template v-if="auth.user?.id !== p.author_id">
+              <button
+                type="button" class="follow-mini" :class="{ on: !!followingSet[p.author_id] }"
+                :disabled="!!followBusy[p.author_id]" @click="toggleFollow(p.author_id)"
+              >{{ followingSet[p.author_id] ? '已关注' : '+ 关注' }}</button>
+              <button type="button" class="msg-mini" @click="openChat(p.author_id)">💬 私信</button>
+            </template>
             <span class="muted">{{ fmtTime(p.created_at) }}</span>
             <span class="post-acts">
               <button class="act-btn" @click="toggle(p)">💬 {{ p.comments }}</button>
@@ -208,7 +215,7 @@
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
-import { Community, Upload } from '@/api'
+import { Community, Social, Upload } from '@/api'
 import { toast } from '@/utils/toast'
 import { assetUrl } from '@/utils/assets'
 import Pagination from '@/components/Pagination.vue'
@@ -253,6 +260,8 @@ const drag = ref(false)
 const viewer = ref('')
 const fileRef = ref(null)
 const form = ref({ title: '', content: '', tags: '', image: '', imgName: '' })
+const followingSet = ref({})
+const followBusy = ref({})
 
 const tabList = computed(() => ['全部', ...catList.value.map((c) => c.category)])
 const bannerSub = computed(() => {
@@ -418,5 +427,41 @@ async function submitPost() {
   uploading.value = false
 }
 
-onMounted(() => { loadCategories(); loadPosts() })
+// ---------- 关注 / 私信 ----------
+async function loadFollowing() {
+  if (!auth.isLoggedIn) { followingSet.value = {}; return }
+  try {
+    const d = (await Social.myFollowingIds()).data
+    const map = {}
+    for (const id of d.ids || []) map[id] = true
+    followingSet.value = map
+  } catch { /* 静默失败，不阻塞帖子浏览 */ }
+}
+async function toggleFollow(uid) {
+  if (!auth.isLoggedIn) { router.push({ path: '/login', query: { redirect: '/community' } }); return }
+  if (followBusy.value[uid]) return
+  followBusy.value[uid] = true
+  try {
+    const followed = !!followingSet.value[uid]
+    const d = followed ? (await Social.unfollow(uid)).data : (await Social.follow(uid)).data
+    followingSet.value = { ...followingSet.value, [uid]: !!d.following }
+    if (d.following) toast(d.relation?.mutual ? '已回关，你们可以无限畅聊了' : '已关注，可以给 TA 发私信了', 'ok')
+    else toast('已取消关注', 'ok')
+  } catch { /* 统一提示 */ }
+  followBusy.value[uid] = false
+}
+// 点「私信」：未关注时先自动关注，再进入私信页（未回关前只能发 1 条）
+async function openChat(uid) {
+  if (!auth.isLoggedIn) { router.push({ path: '/login', query: { redirect: '/community' } }); return }
+  if (!followingSet.value[uid]) {
+    try {
+      await Social.follow(uid)
+      followingSet.value = { ...followingSet.value, [uid]: true }
+      toast('已关注对方，发条消息聊聊吧', 'ok')
+    } catch { return }
+  }
+  router.push({ path: '/messages', query: { to: String(uid) } })
+}
+
+onMounted(() => { loadCategories(); loadPosts(); loadFollowing() })
 </script>
