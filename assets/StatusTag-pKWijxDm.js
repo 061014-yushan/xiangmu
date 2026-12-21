@@ -1,1 +1,0 @@
-import{S as e,A as o,T as r}from"./labels-DAG258uh.js";import{o as c,c as n,t as u,s as l,A as p}from"./index-C1hMhmxr.js";const _={__name:"StatusTag",props:{status:{type:String,default:""}},setup(t){const s=t,a=p(()=>e[s.status]||o[s.status]||r[s.status]||s.status);return(m,S)=>(c(),n("span",{class:l(["tag",t.status])},u(a.value),3))}};export{_};
