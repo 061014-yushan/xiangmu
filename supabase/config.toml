@@ -1,0 +1,5 @@
+project_id = "xvniexajqbvmywtkqtqo"
+
+[functions.api]
+enabled = true
+verify_jwt = false
