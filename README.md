@@ -110,3 +110,18 @@ npm start                    # node backend/server.js，单端口同时提供 /a
 
 - API 基地址：`https://xvniexajqbvmywtkqtqo.supabase.co/functions/v1/api`
 - 前端单独部署时设置 `VITE_API_BASE_URL=https://xvniexajqbvmywtkqtqo.supabase.co/functions/v1`（示例见 `frontend/.env.production.example`）
+
+### 一键部署（每次改动后执行）
+
+工作区 `.workbuddy/deploy.py`（令牌存于 `.workbuddy/tokens.json`，不入库）一次完成三件事：
+
+```bash
+# 在仓库根目录执行：推 main（源码 + Edge 源码）→ 构建并推 gh-pages（前端）→ Supabase 迁移 + Edge 部署
+npm run deploy -- -m "本次改动说明"
+# 也可只跑其中一项：main / frontend / backend
+python ../.workbuddy/deploy.py all -m "本次改动说明"
+```
+
+- `main`：提交本地改动并推送 GitHub（git push 失败自动改用 GitHub REST API 兜底）；
+- `frontend`：`VITE_BASE_PATH=/xiangmu/` 构建到 `frontend/dist-gh`，生成 `404.html` 与 `.nojekyll`，推到 `gh-pages` 并等待 Pages 构建、核对线上入口资源；
+- `backend`：读取 `.workbuddy/tokens.json` 的 `supabase_access_token`（`sbp_` 开头 Personal Access Token），按序执行 `db/supabase_*.sql` 幂等迁移，再用 Supabase CLI 部署 Edge Function `api` 并自检版本；未配置令牌时自动跳过并提示。
