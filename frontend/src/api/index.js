@@ -55,7 +55,7 @@ export const Community = {
   delComment: (id, cid) => api.delete(`/api/community/posts/${id}/comments/${cid}`)
 }
 
-// 毛孩日记（救助中心动态 + 领养人分享）
+// 救助日记（原毛孩日记：救助中心动态 + 领养人分享，已并入守护驿站）
 export const Updates = {
   list: (params) => api.get('/api/updates', { params }),
   create: (data) => api.post('/api/updates', data),

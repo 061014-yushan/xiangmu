@@ -29,7 +29,7 @@
           <b>{{ d.following ?? 0 }}</b><span>正在关注</span>
         </button>
         <div><b>{{ d.counts.posts }}</b><span>社区动态</span></div>
-        <div><b>{{ d.counts.updates }}</b><span>毛孩日记</span></div>
+        <div><b>{{ d.counts.updates }}</b><span>救助日记</span></div>
         <div><b>{{ d.counts.likes }}</b><span>获赞</span></div>
       </div>
     </div>
@@ -46,7 +46,7 @@
         </div>
         <p class="muted small">
           每个用手机号注册的账号都可以申请「企业号」；由平台管理员审核资质，通过后即可在
-          <router-link to="/updates">毛孩日记 · 救助中心动态</router-link>
+          <router-link :to="{ path: '/topics', query: { tab: 'diary' } }">救助日记 · 救助中心动态</router-link>
           中发布宠物近照、病况、体检结果与救助进展。
         </p>
         <p v-if="certStatus === 'approved'" class="org-note ok">
@@ -60,7 +60,7 @@
         </p>
       </div>
       <div class="org-act">
-        <router-link v-if="certStatus === 'approved'" to="/updates" class="btn sm">发布救助动态</router-link>
+        <router-link v-if="certStatus === 'approved'" :to="{ path: '/topics', query: { tab: 'diary' } }" class="btn sm">发布救助动态</router-link>
         <router-link v-else-if="!auth.verified" to="/verify" class="btn sm ghost">先去实名</router-link>
         <button v-else-if="certStatus !== 'pending'" class="btn sm" @click="openCert">
           {{ certStatus === 'rejected' ? '重新申请' : '申请企业认证' }}
@@ -78,8 +78,8 @@
       </button>
       <button class="upd-tab" :class="{ active: tab === 'updates' }" @click="tab = 'updates'">
         <span class="upd-tab-ico">📔</span>
-        <span class="upd-tab-tt">毛孩日记</span>
-        <span class="upd-tab-sub">救助中心动态 / 领养近况</span>
+        <span class="upd-tab-tt">救助日记</span>
+        <span class="upd-tab-sub">救助中心动态 / 领养人分享</span>
         <span class="upd-tab-n">{{ d.counts.updates }} 篇</span>
       </button>
     </div>
@@ -87,7 +87,7 @@
     <div v-if="isMe" class="prof-bar">
       <span class="muted small">想再发一条？</span>
       <router-link to="/community" class="btn sm ghost">去社区发帖</router-link>
-      <router-link to="/updates" class="btn sm">写毛孩日记</router-link>
+      <router-link :to="{ path: '/topics', query: { tab: 'diary' } }" class="btn sm">写救助日记</router-link>
     </div>
 
     <!-- 社区动态 -->
@@ -95,7 +95,7 @@
       <EmptyState v-if="!d.posts.length" text="还没有发布过社区动态" icon="💬" />
       <div v-else class="prof-list">
         <div v-for="p in d.posts" :key="p.id" class="card prof-post">
-          <img v-if="p.image_path" :src="p.image_path" class="prof-post-img" :alt="p.title" @click="viewer = p.image_path" />
+          <img v-if="p.image_path" :src="assetUrl(p.image_path)" class="prof-post-img" :alt="p.title" @click="viewer = assetUrl(p.image_path)" />
           <div class="prof-post-body">
             <div class="prof-post-top">
               <span class="chip">{{ EMOJI[p.category] || '🐾' }} {{ p.category }}</span>
@@ -121,10 +121,10 @@
 
     <!-- 毛孩日记 -->
     <div v-else>
-      <EmptyState v-if="!d.updates.length" text="还没有发布过毛孩日记" icon="📔" />
+      <EmptyState v-if="!d.updates.length" text="还没有发布过救助日记" icon="📔" />
       <div v-else class="prof-list">
         <div v-for="u in d.updates" :key="u.id" class="card prof-post">
-          <img v-if="u.image_path" :src="u.image_path" class="prof-post-img" :alt="u.title" @click="viewer = u.image_path" />
+          <img v-if="u.image_path" :src="assetUrl(u.image_path)" class="prof-post-img" :alt="u.title" @click="viewer = assetUrl(u.image_path)" />
           <div class="prof-post-body">
             <div class="prof-post-top">
               <span class="chip src" :class="u.source">{{ u.source === 'center' ? '🏥 救助中心' : '🏠 领养人' }}</span>
@@ -137,7 +137,7 @@
                         :condition-note="u.condition_note" :rescue-status="u.rescue_status" :pet-name="u.pet_name" />
             <div class="prof-post-foot">
               <span class="muted small">🤍 {{ u.likes }}</span>
-              <router-link to="/updates" class="small">去毛孩日记 →</router-link>
+              <router-link :to="{ path: '/topics', query: { tab: 'diary' } }" class="small">去救助日记 →</router-link>
             </div>
           </div>
         </div>
@@ -223,6 +223,7 @@ import { Profiles, OrgCert, Social } from '@/api'
 import { ROLE } from '@/utils/labels'
 import EmptyState from '@/components/EmptyState.vue'
 import HealthCard from '@/components/HealthCard.vue'
+import { assetUrl } from '@/utils/assets'
 import { toast } from '@/utils/toast'
 
 const EMOJI = { 猫咪: '🐱', 狗狗: '🐶', 兔子: '🐰', 鸟类: '🐦', 爬宠: '🦎', 其他: '🐾' }

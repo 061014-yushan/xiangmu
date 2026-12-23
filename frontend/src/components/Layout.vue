@@ -13,7 +13,6 @@
             消息<span v-if="msg.unread" class="nav-badge">{{ msg.unread > 99 ? '99+' : msg.unread }}</span>
           </router-link>
           <router-link to="/topics" :class="{ active: navOn('/topics') }">守护驿站</router-link>
-          <router-link to="/updates" :class="{ active: navOn('/updates') }">毛孩日记</router-link>
           <router-link to="/videos" :class="{ active: navOn('/videos') }">守护课堂</router-link>
           <router-link to="/activities" :class="{ active: navOn('/activities') }">爱心活动</router-link>
           <router-link v-if="auth.isLoggedIn" to="/my/applications" :class="{ active: navOn('/my/applications') }">我的申请</router-link>

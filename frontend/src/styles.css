@@ -1190,3 +1190,74 @@ textarea { resize: vertical; min-height: 70px; }
   .chat-input { padding: 8px 10px 10px; }
   .msg-hero p { line-height: 1.7; }
 }
+
+/* ---------- 守护驿站（合并毛孩日记后）：数据总览 + 双分栏 ---------- */
+.guard-overview {
+  background: #fff; border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 14px 16px 16px; margin-bottom: 16px; box-shadow: var(--shadow);
+}
+.guard-overview-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.guard-overview-head b { font-size: 15px; }
+.guard-overview-head .gx { color: var(--ok); font-size: 15px; }
+.guard-overview-head .gx.warn { color: var(--warn); }
+.guard-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.guard-stat {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 3px; position: relative;
+  padding: 12px 14px 11px; border-radius: 12px; border: 1.5px solid var(--line); background: #fbfcfc;
+  cursor: pointer; text-align: left; font-family: inherit; color: inherit; transition: all .15s; min-width: 0;
+}
+.guard-stat:hover { transform: translateY(-1px); box-shadow: 0 6px 16px rgba(24,32,38,.08); }
+.guard-stat-ico { font-size: 20px; line-height: 1; position: absolute; right: 12px; top: 12px; opacity: .9; }
+.guard-stat-num { display: flex; align-items: baseline; gap: 6px; }
+.guard-stat-num b { font-size: 24px; line-height: 1.1; font-weight: 800; }
+.guard-stat-tt { font-size: 13px; font-weight: 700; }
+.guard-stat em { font-style: normal; font-size: 11.5px; color: var(--muted); line-height: 1.5; }
+.guard-stat.observed { background: #fff8f0; border-color: #ffd9b3; }
+.guard-stat.observed b { color: #b4620a; }
+.guard-stat.rescuing { background: #f0f7ff; border-color: #c6dffa; }
+.guard-stat.rescuing b { color: #1d6fa5; }
+.guard-stat.available { background: #f1fbf4; border-color: #bfe8cd; }
+.guard-stat.available b { color: #1e7d43; }
+.guard-stat.adopted { background: #fdf5ff; border-color: #e3cff7; }
+.guard-stat.adopted b { color: #7a3fb0; }
+.guard-stat.on { box-shadow: 0 0 0 2px currentColor inset, 0 6px 16px rgba(24,32,38,.1); transform: translateY(-1px); }
+.guard-stat.observed.on { border-color: #e8892a; }
+.guard-stat.rescuing.on { border-color: #3b8ccf; }
+.guard-stat.available.on { border-color: #2f9e6e; }
+.guard-stat.adopted.on { border-color: #9a5fd0; }
+
+.guard-tabs { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 14px; }
+.guard-tab {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 9px 20px;
+  border-radius: 999px; border: 1.5px solid var(--line); background: #fff; cursor: pointer;
+  font-family: inherit; color: var(--text); transition: all .15s; text-align: left;
+}
+.guard-tab:hover { border-color: var(--brand); }
+.guard-tab-tt { font-size: 14.5px; font-weight: 700; line-height: 1.4; }
+.guard-tab-sub { font-size: 11px; color: var(--muted); line-height: 1.4; }
+.guard-tab.on { border-color: transparent; background: var(--brand-grad); color: #fff; box-shadow: 0 4px 12px rgba(255,106,61,.28); }
+.guard-tab.on .guard-tab-sub { color: rgba(255,255,255,.88); }
+.guard-tab-reset {
+  margin-left: auto; border: 1px solid var(--line); background: #fff; color: var(--muted);
+  border-radius: 999px; padding: 7px 14px; font-size: 12.5px; cursor: pointer; transition: all .15s;
+}
+.guard-tab-reset:hover { border-color: var(--brand); color: var(--brand-dark); }
+.diary-section { min-height: 120px; }
+
+/* 注册页：错误提示 */
+.reg-err {
+  margin: 10px 0 0; padding: 8px 12px; border-radius: 8px; background: #fff1f1;
+  border: 1px solid #f6c9c9; color: var(--danger); font-size: 13px; line-height: 1.6;
+}
+
+@media (max-width: 900px) {
+  .guard-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+  .guard-tabs { gap: 8px; }
+  .guard-tab { flex: 1 1 140px; padding: 8px 14px; }
+  .guard-tab-reset { margin-left: 0; width: 100%; }
+  .guard-stat { padding: 10px 12px; }
+  .guard-stat-num b { font-size: 21px; }
+  .guard-stat-ico { font-size: 17px; right: 10px; top: 10px; }
+}

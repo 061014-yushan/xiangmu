@@ -13,7 +13,11 @@ export default defineConfig({
     host: '0.0.0.0',
     port: 5173,
     allowedHosts: true,
-    proxy: { '/api': { target: 'http://localhost:3000', changeOrigin: true } }
+    proxy: {
+      '/api': { target: 'http://localhost:3000', changeOrigin: true },
+      // 本地开发时上传图片（/uploads/xxx）由 Express 提供，避免被 SPA 回退成 index.html
+      '/uploads': { target: 'http://localhost:3000', changeOrigin: true }
+    }
   },
   build: { outDir: 'dist' }
 })

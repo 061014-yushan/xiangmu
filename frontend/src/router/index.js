@@ -12,7 +12,8 @@ const routes = [
       { path: 'community', name: 'community', component: () => import('@/views/Community.vue'), meta: { public: true } },
       { path: 'messages', name: 'messages', component: () => import('@/views/Messages.vue'), meta: { roles: ['user', 'volunteer', 'admin'] } },
       { path: 'topics', name: 'topics', component: () => import('@/views/Topics.vue'), meta: { public: true } },
-      { path: 'updates', name: 'updates', component: () => import('@/views/Updates.vue'), meta: { public: true } },
+      // 毛孩日记已并入「守护驿站 · 救助日记」，旧链接重定向兼容
+      { path: 'updates', redirect: (to) => ({ path: '/topics', query: { ...to.query, tab: 'diary', dtab: to.query.source === 'adopter' ? 'adopter' : (to.query.dtab || undefined) } }) },
       { path: 'videos', name: 'videos', component: () => import('@/views/Videos.vue'), meta: { public: true } },
       { path: 'activities', name: 'activities', component: () => import('@/views/Activities.vue'), meta: { public: true } },
       { path: 'activities/:id', name: 'activity-detail', component: () => import('@/views/ActivityDetail.vue'), meta: { public: true } },

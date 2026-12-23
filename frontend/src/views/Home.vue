@@ -1,15 +1,7 @@
 <template>
   <div>
-    <!-- 未登录访客：提示登录（登录后自动进入实名认证） -->
-    <div v-if="!auth.isLoggedIn" class="login-bar">
-      <span>👋 游客你好！浏览内容无需登录，但发帖、评论、登记救助需要账号并实名认证</span>
-      <div class="login-bar-btns">
-        <router-link to="/login" class="btn sm">登录</router-link>
-        <router-link to="/register" class="btn sm ghost">注册账号</router-link>
-      </div>
-    </div>
-    <!-- 已登录未实名：轻提示 -->
-    <div v-else-if="!auth.verified" class="login-bar warn">
+    <!-- 已登录未实名：轻提示（游客不再显示提示条，浏览内容无需登录） -->
+    <div v-if="auth.isLoggedIn && !auth.verified" class="login-bar warn">
       <span>🛡️ 你还没有完成实名认证，完成后可发帖、评论、登记救助</span>
       <router-link to="/verify" class="btn sm">去实名</router-link>
     </div>
@@ -26,14 +18,14 @@
       </div>
     </div>
 
-    <!-- 守护驿站：街角守望 / 宠爱接力 / 异宠守护 -->
+    <!-- 守护驿站：三大专题毛孩档案 + 救助日记（救助中心动态 / 领养人分享） -->
     <section class="topic-strip">
       <div class="topic-strip-head">
         <div>
           <h3>🧭 守护驿站</h3>
-          <p>三大专题：街角守望 · 宠爱接力 · 异宠守护</p>
+          <p>三大专题毛孩档案 + 救助日记 · 未救助 / 已救助 / 已领养一目了然</p>
         </div>
-        <router-link to="/topics" class="btn ghost sm">查看全部类别 →</router-link>
+        <router-link to="/topics" class="btn ghost sm">进入守护驿站 →</router-link>
       </div>
       <div class="topic-strip-grid">
         <router-link v-for="t in TOPIC_LIST" :key="t.key" :to="'/topics?topic=' + t.key"

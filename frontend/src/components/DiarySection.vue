@@ -1,51 +1,34 @@
 <template>
-  <div>
-    <!-- 页头 -->
-    <div class="upd-hero">
-      <div class="upd-hero-ico">📔</div>
-      <div>
-        <h2>毛孩日记</h2>
-        <p>救助之后的故事同样重要——救助中心记录它们的康复，领养人分享它们的新生活</p>
-      </div>
-    </div>
-
-    <!-- 两个分窗入口 -->
+  <div class="diary-section">
+    <!-- 救助日记：两个分窗入口（由原「毛孩日记」页并入守护驿站） -->
     <div class="upd-tabs">
       <button class="upd-tab" :class="{ active: tab === 'center' }" @click="switchTab('center')">
         <span class="upd-tab-ico">🏥</span>
         <span class="upd-tab-tt">救助中心动态</span>
         <span class="upd-tab-sub">救助中心对已救助毛孩的情况说明</span>
-        <span class="upd-tab-n">{{ count.center }} 篇</span>
+        <span class="upd-tab-n">{{ counts.center }} 篇</span>
       </button>
       <button class="upd-tab" :class="{ active: tab === 'adopter' }" @click="switchTab('adopter')">
         <span class="upd-tab-ico">🏠</span>
         <span class="upd-tab-tt">领养人分享</span>
         <span class="upd-tab-sub">领养之后，毛孩的近况更新</span>
-        <span class="upd-tab-n">{{ count.adopter }} 篇</span>
+        <span class="upd-tab-n">{{ counts.adopter }} 篇</span>
       </button>
-    </div>
-
-    <!-- 按救助专题筛选 -->
-    <div class="upd-topics">
-      <button type="button" class="upd-topic-btn" :class="{ on: topic === '' }" @click="setTopic('')">全部专题</button>
-      <button v-for="t in TOPIC_LIST" :key="t.key" type="button"
-              class="upd-topic-btn" :class="[t.cls, { on: topic === t.key }]" @click="setTopic(t.key)">
-        {{ t.ico }} {{ t.label }}
-      </button>
-      <span class="muted small upd-topic-tip">专题与「守护驿站」一致：街角守望 / 宠爱接力 / 异宠守护</span>
     </div>
 
     <!-- 发布入口 / 提示 -->
     <div class="upd-bar">
       <template v-if="auth.isLoggedIn && auth.verified">
         <span class="muted small">
-          {{ canCenter ? (auth.orgVerified ? '🏥 认证机构：可发布救助中心动态（含宠物近照与体检记录）' : '你发布时可以选择分窗（救助中心 / 领养人）') : '发布将进入「领养人分享」分窗' }}
+          {{ canCenter
+            ? (auth.orgVerified ? '🏥 认证机构：可发布救助中心动态（含宠物近照与体检记录）' : '你发布时可以选择分窗（救助中心 / 领养人）')
+            : '发布将进入「领养人分享」分窗' }}
         </span>
         <router-link v-if="!canCenter" :to="'/users/' + auth.user?.id" class="btn sm ghost">申请企业认证</router-link>
         <button class="btn sm" @click="openPublish">✍️ 发布动态</button>
       </template>
       <template v-else-if="auth.isLoggedIn">
-        <span class="muted small">🛡️ 发布毛孩日记需先完成实名认证</span>
+        <span class="muted small">🛡️ 发布救助日记需先完成实名认证</span>
         <router-link to="/verify" class="btn sm">去实名</router-link>
       </template>
       <template v-else>
@@ -59,7 +42,7 @@
     <EmptyState v-else-if="!list.length" :text="tab === 'center' ? '救助中心还没有发布动态' : '还没有领养人分享，期待第一个好消息'" />
     <div v-else style="display:flex;flex-direction:column">
       <div v-for="u in list" :key="u.id" class="card upd-card">
-        <img v-if="u.image_path" :src="u.image_path" class="upd-img" :alt="u.title" @click="viewer = u.image_path" />
+        <img v-if="u.image_path" :src="assetUrl(u.image_path)" class="upd-img" :alt="u.title" @click="viewer = assetUrl(u.image_path)" />
         <div class="upd-body">
           <div class="upd-top">
             <span class="chip src" :class="u.source">
@@ -96,7 +79,7 @@
         <div class="pm-head">
           <div class="pm-logo">{{ canCenter ? '✍️' : '🏠' }}</div>
           <div class="pm-titles">
-            <h3>发布毛孩日记</h3>
+            <h3>发布救助日记</h3>
             <p>把救助之后的好消息记录下来</p>
           </div>
           <button type="button" class="pm-x" @click="showPublish = false">✕</button>
@@ -191,15 +174,23 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { ref, computed, watch, onMounted } from 'vue'
+import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { Updates, Animals, Upload } from '@/api'
 import Pagination from '@/components/Pagination.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import HealthCard from '@/components/HealthCard.vue'
 import { TOPICS, TOPIC_LIST, topicLabel } from '@/utils/topics'
+import { assetUrl } from '@/utils/assets'
 import { toast } from '@/utils/toast'
+
+const props = defineProps({
+  // 当前选中的专题（'' = 全部专题），与守护驿站的专题卡片联动
+  topic: { type: String, default: '' },
+  // 初始分窗：center 救助中心动态 / adopter 领养人分享
+  initialTab: { type: String, default: 'center' }
+})
 
 const EMOJI = { cat: '🐱', dog: '🐶', other: '🐾' }
 const RESCUE_STATUS = ['接回救助', '隔离观察', '治疗中', '康复中', '待领养', '已领养']
@@ -207,16 +198,14 @@ const typeText = (t) => (t === 'cat' ? '猫咪' : t === 'dog' ? '狗狗' : '其�
 
 const auth = useAuthStore()
 const router = useRouter()
-const route = useRoute()
 const canCenter = computed(() => auth.canCenter)
 const emptyHealth = () => ({ vaccinated: '', cold: '', overall: '', issues: '' })
-const emptyForm = () => ({ source: 'center', topic: topic.value || 'stray', animal_id: '', title: '', content: '', image: '',
+const emptyForm = () => ({ source: 'center', topic: props.topic || 'stray', animal_id: '', title: '', content: '', image: '',
                            pet_name: '', condition_note: '', rescue_status: '', health: emptyHealth() })
 
-const tab = ref('center')
-const topic = ref(TOPICS[route.query.topic] ? route.query.topic : '')
+const tab = ref(props.initialTab === 'adopter' ? 'adopter' : 'center')
 const list = ref([])
-const count = ref({ center: 0, adopter: 0 })
+const counts = ref({ center: 0, adopter: 0 })
 const total = ref(0)
 const page = ref(1)
 const pageSize = 10
@@ -244,28 +233,33 @@ function fmtTime(s) {
 async function load() {
   loading.value = true
   try {
-    const d = (await Updates.list({ source: tab.value, topic: topic.value || undefined, page: page.value, pageSize })).data
+    const d = (await Updates.list({
+      source: tab.value,
+      topic: props.topic || undefined,
+      page: page.value,
+      pageSize
+    })).data
     list.value = d.list
     total.value = d.total
-  } catch { list.value = [] }
+  } catch { list.value = []; total.value = 0 }
   loading.value = false
 }
 async function loadCounts() {
   try {
+    const opt = props.topic ? { topic: props.topic } : {}
     const [c, a] = await Promise.all([
-      Updates.list({ source: 'center', page: 1, pageSize: 1 }),
-      Updates.list({ source: 'adopter', page: 1, pageSize: 1 })
+      Updates.list({ ...opt, source: 'center', page: 1, pageSize: 1 }),
+      Updates.list({ ...opt, source: 'adopter', page: 1, pageSize: 1 })
     ])
-    count.value = { center: c.data.total, adopter: a.data.total }
+    counts.value = { center: c.data.total, adopter: a.data.total }
   } catch { /* 静默 */ }
 }
 function switchTab(t) { tab.value = t; page.value = 1; load() }
-function setTopic(t) { if (topic.value === t) return; topic.value = t; page.value = 1; load() }
+function onPage(p) { page.value = p; window.scrollTo({ top: 0, behavior: 'smooth' }); load() }
 function onPickAnimal() {
   const a = animals.value.find((x) => String(x.id) === String(form.value.animal_id))
   if (a && a.topic) form.value.topic = a.topic
 }
-function onPage(p) { page.value = p; window.scrollTo({ top: 0, behavior: 'smooth' }); load() }
 
 async function doLike(u) {
   if (!auth.isLoggedIn) { router.push('/login'); return }
@@ -287,6 +281,7 @@ async function delUpdate(u) {
 function openPublish() {
   const f = emptyForm()
   f.source = canCenter.value ? 'center' : 'adopter'
+  f.topic = props.topic || 'stray'
   form.value = f
   showPublish.value = true
 }
@@ -327,6 +322,13 @@ async function submit() {
   } catch { /* 统一提示 */ }
   uploading.value = false
 }
+
+// 专题切换（来自父组件专题卡片）时刷新列表与数量，并回到第一页
+watch(() => props.topic, () => {
+  page.value = 1
+  load()
+  loadCounts()
+})
 
 onMounted(async () => {
   load()

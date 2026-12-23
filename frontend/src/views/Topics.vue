@@ -4,7 +4,30 @@
       <div class="topics-hero-ico">🧭</div>
       <div>
         <h2>守护驿站</h2>
-        <p>毛孩之家面向所有需要帮助的宠物，设有街角守望、宠爱接力、异宠守护三大专题；领养窗口再按「流浪领养 / 转让领养」分类，方便你快速找到想帮助的毛孩并直接联系。</p>
+        <p>街角守望 · 宠爱接力 · 异宠守护三大专题。这里既有等待帮助的毛孩档案，也记录救助中心动态与领养人分享——未救助、已救助、已领养一目了然。</p>
+      </div>
+    </div>
+
+    <!-- 数据总览：未救助 / 已救助（救助中 · 待领养 · 已领养） -->
+    <div class="guard-overview">
+      <div class="guard-overview-head">
+        <b>🐾 毛孩数据</b>
+        <span class="muted small">
+          已救助 <b class="gx">{{ rescuedCount }}</b> 只（救助中 + 待领养 + 已领养）· 未救助 <b class="gx warn">{{ statusCounts.observed || 0 }}</b> 只
+          <template v-if="topic"> · 当前专题：{{ TOPICS[topic].label }}</template>
+          <template v-else> · 全部专题</template>
+        </span>
+      </div>
+      <div class="guard-stats">
+        <button v-for="s in STATUS_TILES" :key="s.key" type="button" class="guard-stat" :class="[s.cls, { on: q.status === s.key }]"
+                :title="`点击筛选「${s.label}」的毛孩`" @click="pickStatus(s.key)">
+          <span class="guard-stat-ico">{{ s.ico }}</span>
+          <span class="guard-stat-num">
+            <b>{{ statusCounts[s.key] || 0 }}</b>
+            <span class="guard-stat-tt">{{ s.label }}</span>
+          </span>
+          <em>{{ s.tip }}</em>
+        </button>
       </div>
     </div>
 
@@ -12,6 +35,7 @@
     <div class="topic-grid">
       <button v-for="t in TOPIC_LIST" :key="t.key" type="button"
               class="topic-card" :class="[t.cls, { on: topic === t.key, 'has-img': topicImages(t).length }]"
+              :title="topic === t.key ? '点击取消专题筛选' : `只看「${t.label}」`"
               @click="setTopic(t.key)">
         <template v-if="topicImages(t).length">
           <TopicBackdrop :images="topicImages(t)" img-class="topic-card-bg" :alt="t.label" :pos="t.pos" />
@@ -27,35 +51,54 @@
       </button>
     </div>
 
-    <!-- 领养方式分类：流浪领养 / 转让领养 -->
-    <div class="adopt-bar card">
-      <div class="adopt-seg">
-        <button type="button" :class="{ on: adoption === '' }" @click="setAdoption('')">全部领养</button>
-        <button v-for="a in ADOPTION_LIST" :key="a.key" type="button"
-                :class="[a.cls, { on: adoption === a.key }]" @click="setAdoption(a.key)">
-          {{ a.ico }} {{ a.label }}
-        </button>
+    <!-- 主分栏：毛孩档案 / 救助日记 -->
+    <div class="guard-tabs">
+      <button type="button" class="guard-tab" :class="{ on: tab === 'animals' }" @click="setTab('animals')">
+        <span class="guard-tab-tt">🐾 毛孩档案</span>
+        <span class="guard-tab-sub">未救助 · 救助中 · 待领养 · 已领养</span>
+      </button>
+      <button type="button" class="guard-tab" :class="{ on: tab === 'diary' }" @click="setTab('diary')">
+        <span class="guard-tab-tt">📔 救助日记</span>
+        <span class="guard-tab-sub">救助中心动态 · 领养人分享</span>
+      </button>
+      <button v-if="topic" type="button" class="guard-tab-reset" @click="setTopic('')">✕ 查看全部专题</button>
+    </div>
+
+    <!-- 毛孩档案：领养方式 + 搜索 + 列表 -->
+    <template v-if="tab === 'animals'">
+      <div class="adopt-bar card">
+        <div class="adopt-seg">
+          <button type="button" :class="{ on: adoption === '' }" @click="setAdoption('')">全部领养</button>
+          <button v-for="a in ADOPTION_LIST" :key="a.key" type="button"
+                  :class="[a.cls, { on: adoption === a.key }]" @click="setAdoption(a.key)">
+            {{ a.ico }} {{ a.label }}
+          </button>
+        </div>
+        <p class="adopt-tip">{{ adoptTip }}</p>
       </div>
-      <p class="adopt-tip">{{ adoptTip }}</p>
-    </div>
 
-    <div class="toolbar">
-      <input v-model="q.keyword" placeholder="搜索名称 / 地点 / 描述" style="max-width:240px" @keyup.enter="search" />
-      <select v-model="q.type" style="max-width:120px" @change="search">
-        <option value="">全部类型</option><option value="cat">猫</option><option value="dog">狗</option><option value="other">其他</option>
-      </select>
-      <button class="btn" @click="search">查询</button>
-      <router-link :to="'/updates?topic=' + topic" class="btn ghost sm" style="margin-left:auto">
-        📔 看「{{ TOPICS[topic].label }}」毛孩日记 →
-      </router-link>
-    </div>
+      <div class="toolbar">
+        <input v-model="q.keyword" placeholder="搜索名称 / 地点 / 描述" style="max-width:240px" @keyup.enter="search" />
+        <select v-model="q.type" style="max-width:120px" @change="search">
+          <option value="">全部类型</option><option value="cat">猫</option><option value="dog">狗</option><option value="other">其他</option>
+        </select>
+        <select v-model="q.status" style="max-width:130px" @change="search">
+          <option value="">全部状态</option>
+          <option v-for="s in STATUS_TILES" :key="s.key" :value="s.key">{{ s.label }}</option>
+        </select>
+        <button class="btn" @click="search">查询</button>
+      </div>
 
-    <div v-if="loading" class="empty">加载中...</div>
-    <EmptyState v-else-if="!list.length" :text="`「${TOPICS[topic].label}」下暂时没有符合条件的毛孩`" />
-    <div v-else class="grid">
-      <AnimalCard v-for="a in list" :key="a.id" :animal="a" />
-    </div>
-    <Pagination v-if="total > q.pageSize" v-model:page="q.page" :page-size="q.pageSize" :total="total" />
+      <div v-if="loading" class="empty">加载中...</div>
+      <EmptyState v-else-if="!list.length" :text="emptyText" />
+      <div v-else class="grid">
+        <AnimalCard v-for="a in list" :key="a.id" :animal="a" />
+      </div>
+      <Pagination v-if="total > q.pageSize" v-model:page="q.page" :page-size="q.pageSize" :total="total" />
+    </template>
+
+    <!-- 救助日记（原毛孩日记：救助中心动态 + 领养人分享） -->
+    <DiarySection v-else :topic="topic" :initial-tab="diaryTab" />
   </div>
 </template>
 <script setup>
@@ -66,52 +109,115 @@ import AnimalCard from '@/components/AnimalCard.vue'
 import Pagination from '@/components/Pagination.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import TopicBackdrop from '@/components/TopicBackdrop.vue'
+import DiarySection from '@/components/DiarySection.vue'
 import { TOPICS, TOPIC_LIST, ADOPTION_TYPES, ADOPTION_LIST, topicImages } from '@/utils/topics'
 import { toast } from '@/utils/toast'
 
+const STATUS_TILES = [
+  { key: 'observed', label: '未救助', ico: '🆘', cls: 'observed', tip: '等待救助 / 刚被发现' },
+  { key: 'rescuing', label: '救助中', ico: '🏥', cls: 'rescuing', tip: '已接回，治疗观察中' },
+  { key: 'available', label: '待领养', ico: '🏡', cls: 'available', tip: '已救助，等待新家' },
+  { key: 'adopted', label: '已领养', ico: '💛', cls: 'adopted', tip: '已找到温暖的家' }
+]
+
 const route = useRoute()
 const router = useRouter()
-const pickTopic = (t) => (TOPICS[t] ? t : 'stray')
+const pickTopic = (t) => (t === undefined || t === null ? '' : (TOPICS[t] ? t : ''))
 const pickAdoption = (a) => (ADOPTION_TYPES[a] ? a : '')
+const pickTab = (t) => (t === 'diary' ? 'diary' : 'animals')
+
 const topic = ref(pickTopic(route.query.topic))
 const adoption = ref(pickAdoption(route.query.adoption_type))
+const tab = ref(pickTab(route.query.tab))
+const diaryTab = computed(() => (route.query.dtab === 'adopter' ? 'adopter' : 'center'))
+
 const counts = ref({ stray: 0, home: 0, exotic: 0 })
-const q = reactive({ keyword: '', type: '', page: 1, pageSize: 9 })
+const statusCounts = ref({ observed: 0, rescuing: 0, available: 0, adopted: 0 })
+const q = reactive({ keyword: '', type: '', status: '', page: 1, pageSize: 9 })
 const list = ref([]), total = ref(0), loading = ref(true)
+
+const rescuedCount = computed(() => (statusCounts.value.rescuing || 0) + (statusCounts.value.available || 0) + (statusCounts.value.adopted || 0))
 
 const adoptTip = computed(() => {
   if (adoption.value) return ADOPTION_TYPES[adoption.value].desc
   return '「流浪领养」可在线提交领养申请；「转让领养」由原主人直接对接，详情页与卡片上会展示联系方式。'
 })
 
+const emptyText = computed(() => {
+  const scope = topic.value ? `「${TOPICS[topic.value].label}」` : ''
+  const st = STATUS_TILES.find((s) => s.key === q.status)
+  return `${scope}${st ? `「${st.label}」状态下` : '下'}暂时没有符合条件的毛孩`
+})
+
 async function loadSummary() {
   try { counts.value = (await Animals.summary()).data.topics } catch { /* 静默 */ }
 }
+
+// 各状态数量：按 status + topic 取 total，兼容新旧后端
+async function loadStatusCounts() {
+  try {
+    const res = await Promise.all(STATUS_TILES.map((s) =>
+      Animals.list({ status: s.key, topic: topic.value || undefined, page: 1, pageSize: 1 })
+    ))
+    const next = {}
+    STATUS_TILES.forEach((s, i) => { next[s.key] = res[i]?.data?.total || 0 })
+    statusCounts.value = next
+  } catch { /* 静默 */ }
+}
+
 async function load() {
   loading.value = true
   try {
     const d = (await Animals.list({
-      topic: topic.value,
+      topic: topic.value || undefined,
       adoption_type: adoption.value || undefined,
       keyword: q.keyword || undefined,
       type: q.type || undefined,
+      status: q.status || undefined,
       page: q.page, pageSize: q.pageSize
     })).data
     list.value = d.list; total.value = d.total
   } catch (e) { toast(e.message); list.value = []; total.value = 0 } finally { loading.value = false }
 }
 function search() { q.page = 1; load() }
-function syncQuery() {
-  router.replace({ query: { ...route.query, topic: topic.value, adoption_type: adoption.value || undefined } })
+function pickStatus(key) {
+  q.status = q.status === key ? '' : key
+  if (tab.value !== 'animals') tab.value = 'animals'
+  q.page = 1
+  syncQuery()
+  load()
 }
-function setTopic(t) { if (topic.value === t) return; topic.value = t; q.page = 1; syncQuery(); load() }
+function syncQuery() {
+  const query = { ...route.query }
+  if (topic.value) query.topic = topic.value; else delete query.topic
+  if (adoption.value) query.adoption_type = adoption.value; else delete query.adoption_type
+  if (tab.value === 'diary') query.tab = 'diary'; else delete query.tab
+  router.replace({ query })
+}
+function setTab(t) {
+  if (tab.value === t) return
+  tab.value = t
+  syncQuery()
+  if (t === 'animals') { load(); loadStatusCounts() }
+}
+function setTopic(t) {
+  const next = topic.value === t ? '' : t
+  if (next === topic.value) return
+  topic.value = next
+  q.page = 1
+  syncQuery()
+  load(); loadStatusCounts()
+}
 function setAdoption(a) { if (adoption.value === a) return; adoption.value = a; q.page = 1; syncQuery(); load() }
+
 watch(() => q.page, load)
 watch(() => route.query, (nq) => {
-  const t = pickTopic(nq.topic), a = pickAdoption(nq.adoption_type)
-  if (t !== topic.value || a !== adoption.value) {
-    topic.value = t; adoption.value = a; q.page = 1; load()
-  }
+  const t = pickTopic(nq.topic), a = pickAdoption(nq.adoption_type), tb = pickTab(nq.tab)
+  const changed = t !== topic.value || a !== adoption.value || tb !== tab.value
+  if (!changed) return
+  topic.value = t; adoption.value = a; tab.value = tb; q.page = 1
+  load(); loadStatusCounts()
 })
-onMounted(() => { load(); loadSummary() })
+
+onMounted(() => { load(); loadSummary(); loadStatusCounts() })
 </script>
