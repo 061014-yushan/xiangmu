@@ -4,7 +4,7 @@
       <div class="upd-hero-ico">💬</div>
       <div>
         <h2>私信 · 深度交流</h2>
-        <p>关注 TA 后可以发私信；对方回关前只能发送 1 条，回关后即可无限畅聊</p>
+        <p>关注 TA 后可以发私信；单向关注时一次只能发 1 条，等对方回复后才能继续；互相关注后不限条数</p>
       </div>
     </div>
 
@@ -116,7 +116,7 @@
         <div v-else class="chat-placeholder">
           <div class="chat-placeholder-emoji">💌</div>
           <h3>选一个会话，开始深度交流</h3>
-          <p class="muted small">在社区里看到感兴趣的帖子，可以点作者旁边的「关注」和「私信」；<br/>对方回关前你只能发 1 条消息，回关后就能无限畅聊。</p>
+          <p class="muted small">在社区里看到感兴趣的帖子，可以点作者旁边的「关注」和「私信」；<br/>单向关注时一次只能发 1 条，等对方回复后才能继续；互相关注后就能无限畅聊。</p>
         </div>
       </section>
     </div>
@@ -145,7 +145,8 @@ const activeId = ref(0)
 const chatUser = ref(null)
 const relation = ref({
   is_following: false, follows_me: false, mutual: false,
-  sent_count: 0, remaining: 1, can_send: false, reason: 'need_follow'
+  sent_count: 0, has_received: false, last_sender: null,
+  remaining: 0, can_send: false, reason: 'need_follow'
 })
 const messages = ref([])
 const draft = ref('')
@@ -160,41 +161,45 @@ let loadSeq = 0
 
 const rule = computed(() => {
   const r = relation.value
-  if (r.mutual) return { cls: 'ok', ico: '🤝', text: '你们已互相关注，可以无限畅聊' }
-  if (!r.is_following && r.follows_me) return { cls: 'warn', ico: '👋', text: '对方关注了你。回关后即可回复，并无限畅聊' }
-  if (!r.is_following) return { cls: 'info', ico: '➕', text: '关注对方后即可发送私信；对方回关前只能发送 1 条' }
-  if (!r.can_send) return { cls: 'warn', ico: '⏳', text: `你已发送 ${r.sent_count || 1} 条消息，对方回关前无法继续发送，等待对方回关…` }
-  return { cls: 'info', ico: '💡', text: '对方回关前，你只能发送 1 条消息（已发 0/1）' }
+  if (r.mutual) return { cls: 'ok', ico: '🤝', text: '你们已互相关注（双向关注），不限消息条数' }
+  if (r.can_send) {
+    if (r.is_following) return { cls: 'info', ico: '💡', text: '单向关注中：一次只能发 1 条，对方回复后你才能继续发送；互关后不限条数' }
+    return { cls: 'info', ico: '💬', text: '对方给你发了消息，你可以直接回复；一次 1 条，互关后不限条数' }
+  }
+  if (r.reason === 'waiting_reply') return { cls: 'warn', ico: '⏳', text: '你已发送消息，等待对方回复后才能继续发送' }
+  if (r.reason === 'follow_back') return { cls: 'warn', ico: '👋', text: '对方关注了你。回关后即可给 TA 发消息，并无限畅聊' }
+  if (r.reason === 'need_follow') return { cls: 'info', ico: '➕', text: '关注对方后即可发送私信；单向关注时一次 1 条，等对方回复后继续' }
+  return { cls: 'info', ico: '💡', text: '关注对方后即可发送私信' }
 })
 
 const relText = computed(() => {
   const r = relation.value
-  if (r.mutual) return '已互相关注 · 可以无限畅聊'
-  if (r.is_following) return '你已关注 TA · 等待 TA 回关'
-  if (r.follows_me) return 'TA 关注了你 · 你还没有回关'
+  if (r.mutual) return '已互相关注（双向）· 不限条数'
+  if (r.is_following) return '你已关注 TA（单向）· 对方回复后可继续发送'
+  if (r.follows_me) return 'TA 关注了你（单向）· 回关后不限条数'
   return '你们还没有互相关注'
 })
 
 const inputHint = computed(() => {
   const r = relation.value
-  if (!r.is_following) return r.follows_me ? '回关对方后即可回复' : '关注对方后才能发送私信'
-  if (!r.can_send) return '等待对方回关后即可继续发送'
-  return 'Enter 发送，Shift + Enter 换行'
+  if (r.can_send) return 'Enter 发送，Shift + Enter 换行'
+  if (r.reason === 'waiting_reply') return '等待对方回复后即可继续发送'
+  if (r.follows_me) return '回复对方，或回关 TA 后无限畅聊'
+  return '关注对方后才能发送私信'
 })
 
 const inputPlaceholder = computed(() => {
   const r = relation.value
   if (r.can_send) return '写下你想说的话，友善交流…'
-  if (!r.is_following) return inputHint.value
-  return `对方回关前只能发送 1 条，你已发送 ${r.sent_count || 1} 条`
+  return inputHint.value
 })
 
 const emptyText = computed(() => {
   const r = relation.value
   if (r.can_send) return '还没有消息，打个招呼吧～'
-  if (!r.is_following && r.follows_me) return '对方关注了你，回关后就可以回复 TA 了'
-  if (!r.is_following) return '关注对方后，就可以给 TA 发第一条消息了'
-  return '你已发送 1 条消息，等待对方回关后继续交流'
+  if (r.reason === 'waiting_reply') return '你已发送消息，等待对方回复后继续交流'
+  if (r.follows_me) return '回关对方后就可以给 TA 发消息了'
+  return '关注对方后，就可以给 TA 发第一条消息了'
 })
 
 const canSendNow = computed(() => relation.value.can_send && !sending.value && !!draft.value.trim())
@@ -278,7 +283,7 @@ async function followActive() {
   try {
     const d = (await Social.follow(chatUser.value.id)).data
     relation.value = d.relation
-    toast(d.relation.mutual ? '已回关，现在可以无限畅聊了' : '已关注对方，现在可以发私信了', 'ok')
+    toast(d.relation.mutual ? '已回关，现在可以无限畅聊了' : '已关注对方，现在可以给 TA 发第一条消息了', 'ok')
     await loadConversations()
     nextTick(() => { if (relation.value.can_send && inputRef.value) inputRef.value.focus() })
   } catch { /* 统一提示 */ }

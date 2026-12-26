@@ -75,7 +75,7 @@ export const Profiles = {
   get: (id) => api.get(`/api/users/${id}/profile`)
 }
 
-// 关注 / 粉丝（关注后才能发私信；对方回关前只能发 1 条）
+// 关注 / 粉丝（关注后才能主动发私信；单向关注一次 1 条、等对方回复后继续；互关不限）
 export const Social = {
   follow: (id) => api.post(`/api/users/${id}/follow`),
   unfollow: (id) => api.delete(`/api/users/${id}/follow`),

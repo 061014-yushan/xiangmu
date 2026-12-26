@@ -100,10 +100,13 @@ router.get('/messages/conversations', authRequired, (req, res) => {
     const peer = m.sender_id === me ? m.receiver_id : m.sender_id
     let item = peerMap.get(peer)
     if (!item) {
-      item = { peer, last: m, unread: 0 }
+      item = { peer, last: m, unread: 0, received: 0 }
       peerMap.set(peer, item)
     }
-    if (m.receiver_id === me && !m.is_read) item.unread += 1
+    if (m.receiver_id === me) {
+      if (!m.is_read) item.unread += 1
+      item.received += 1
+    }
   }
   const followingSet = new Set(db.prepare('SELECT following_id FROM follows WHERE follower_id=?').all(me).map((r) => r.following_id))
   const followerSet = new Set(db.prepare('SELECT follower_id FROM follows WHERE following_id=?').all(me).map((r) => r.follower_id))
@@ -114,7 +117,11 @@ router.get('/messages/conversations', authRequired, (req, res) => {
   for (const item of peerMap.values()) {
     const user = publicUser(item.peer)
     if (!user) continue
-    const rel = buildRelation(followingSet.has(item.peer), followerSet.has(item.peer), sentMap.get(item.peer) || 0)
+    const lastSender = item.last.sender_id === me ? 'me' : 'them'
+    const rel = buildRelation(
+      followingSet.has(item.peer), followerSet.has(item.peer), sentMap.get(item.peer) || 0,
+      lastSender, item.received > 0
+    )
     list.push({
       user,
       last_message: {
@@ -149,7 +156,8 @@ router.get('/messages/with/:id', authRequired, (req, res) => {
   res.json({ code: 0, message: 'ok', data: { user, relation: relationOf(db, me, targetId), messages } })
 })
 
-// 发送私信：必须已关注对方；对方回关前只能发 1 条，互关后不限
+// 发送私信：主动发起需已关注对方；对方给你发过消息即可回复。
+// 未互关时一轮只能发 1 条（发完等对方回复才能继续）；互关后不限条数。
 router.post('/messages', authRequired, (req, res) => {
   const me = req.user.id
   const body = req.body || {}
@@ -162,14 +170,17 @@ router.post('/messages', authRequired, (req, res) => {
   const target = activeUser(receiverId)
   if (!target || target.disabled) return res.status(404).json({ code: 404, message: '用户不存在' })
 
-  // 校验 + 写入放在同一个事务里，避免并发下突破「回关前只能 1 条」的限制
+  // 校验 + 写入放在同一个事务里，避免并发下突破「单向关注一轮只能 1 条」的限制
   const tx = db.transaction(() => {
     const rel = relationOf(db, me, receiverId)
-    if (!rel.is_following) {
-      return { error: { status: 403, body: { code: 403, message: '请先关注对方再发送私信', needFollow: true, reason: 'need_follow', relation: rel } } }
-    }
-    if (!rel.mutual && rel.sent_count >= 1) {
-      return { error: { status: 403, body: { code: 403, message: '对方回关前，你只能发送 1 条消息', limitReached: true, reason: 'limit_reached', relation: rel } } }
+    if (!rel.can_send) {
+      if (rel.reason === 'waiting_reply') {
+        return { error: { status: 403, body: { code: 403, message: '你已发送消息，等待对方回复后才能继续发送', waitingReply: true, limitReached: true, reason: 'waiting_reply', relation: rel } } }
+      }
+      if (!rel.is_following) {
+        return { error: { status: 403, body: { code: 403, message: '请先关注对方再发送私信', needFollow: true, reason: rel.follows_me ? 'follow_back' : 'need_follow', relation: rel } } }
+      }
+      return { error: { status: 403, body: { code: 403, message: '暂时无法发送，请稍后再试', reason: rel.reason, relation: rel } } }
     }
     const info = db.prepare('INSERT INTO messages(sender_id,receiver_id,content) VALUES(?,?,?)').run(me, receiverId, content)
     const row = db.prepare('SELECT id,sender_id,receiver_id,content,is_read,created_at FROM messages WHERE id=?').get(info.lastInsertRowid)

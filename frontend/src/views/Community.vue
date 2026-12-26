@@ -450,7 +450,7 @@ async function toggleFollow(uid) {
   } catch { /* 统一提示 */ }
   followBusy.value[uid] = false
 }
-// 点「私信」：未关注时先自动关注，再进入私信页（未回关前只能发 1 条）
+// 点「私信」：未关注时先自动关注，再进入私信页（单向关注一次 1 条，等对方回复后继续）
 async function openChat(uid) {
   if (!auth.isLoggedIn) { router.push({ path: '/login', query: { redirect: '/community' } }); return }
   if (!followingSet.value[uid]) {

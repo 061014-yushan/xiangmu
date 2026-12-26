@@ -285,7 +285,7 @@ async function toggleFollow() {
   } catch { /* 统一提示 */ }
   followBusy.value = false
 }
-// 发私信：还没关注时先自动关注（含「回关并私信」），再进入私信页；未回关前只能发 1 条
+// 发私信：还没关注时先自动关注（含「回关并私信」），再进入私信页；单向关注一次 1 条，等对方回复后继续
 async function openChat() {
   if (!auth.isLoggedIn) return goLogin()
   if (!d.value || followBusy.value) return

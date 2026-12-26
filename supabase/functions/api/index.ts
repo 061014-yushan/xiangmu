@@ -342,7 +342,7 @@ interface Ctx {
 function handleRoot() {
   return ok({
     name: '毛孩之家 · 社区宠物救助与领养平台 API',
-    version: '2.1.0',
+    version: '2.1.1',
     time: now(),
     storageBucket: STORAGE_BUCKET,
     endpoints: ['/health', '/animals', '/animals/meta/summary', '/applications/mine', '/followups', '/stats/overview',
@@ -1204,33 +1204,50 @@ async function handleUserUpdate(ctx: Ctx) {
 }
 
 // ---------------------------------- 关注 / 私信 ----------------------------------
-// 规则：关注对方后才能发私信；对方回关（互相关注）前最多发 1 条，互关后不限条数。
-// 取关后若不再是互关，重新按「最多 1 条」判断（历史已发条数不清零，防止取关重关绕过限制）。
-const MAX_UNMUTUAL_MESSAGES = 1
-
-function buildRelation(is_following: boolean, follows_me: boolean, sent_count: number) {
+// 规则：
+//   1. 关注对方后才能主动发私信；对方给你发过消息后，你无需回关也可以回复；
+//   2. 单向关注（未互关）时一轮只能发 1 条：发出后要等对方回复，才能继续发下一条；
+//   3. 双方互相关注（双向关注）后不限条数；
+//   4. 取关导致不再是互关时，恢复「一轮 1 条、等对方回复」的节奏。
+function buildRelation(
+  is_following: boolean, follows_me: boolean, sent_count: number,
+  last_sender: 'me' | 'them' | null = null, has_received = false
+) {
   const mutual = is_following && follows_me
-  const can_send = is_following && (mutual || sent_count < MAX_UNMUTUAL_MESSAGES)
+  const maySend = mutual || ((is_following || has_received) && last_sender !== 'me')
+  const can_send = maySend
   let reason = 'ok'
-  if (!is_following) reason = follows_me ? 'follow_back' : 'need_follow'
-  else if (!mutual && sent_count >= MAX_UNMUTUAL_MESSAGES) reason = 'limit_reached'
+  if (!can_send) {
+    if (last_sender === 'me') reason = 'waiting_reply'
+    else if (!is_following) reason = follows_me ? 'follow_back' : 'need_follow'
+    else reason = 'waiting_reply'
+  }
   return {
-    is_following, follows_me, mutual, sent_count,
-    remaining: mutual ? null : Math.max(0, MAX_UNMUTUAL_MESSAGES - sent_count),
+    is_following, follows_me, mutual, sent_count, has_received, last_sender,
+    remaining: mutual ? null : (can_send ? 1 : 0),
     can_send, reason
   }
 }
 
 async function followRelation(meId: number | null, otherId: number) {
   if (!meId) {
-    return { is_following: false, follows_me: false, mutual: false, sent_count: 0, remaining: 1, can_send: false, reason: 'login_required' }
+    return {
+      is_following: false, follows_me: false, mutual: false, sent_count: 0,
+      has_received: false, last_sender: null, remaining: 1, can_send: false, reason: 'login_required'
+    }
   }
-  const [a, b, c] = await Promise.all([
+  const [a, b, sent, received, lastMine, lastTheirs] = await Promise.all([
     dbCount('follows', { follower_id: `eq.${meId}`, following_id: `eq.${otherId}` }),
     dbCount('follows', { follower_id: `eq.${otherId}`, following_id: `eq.${meId}` }),
-    dbCount('messages', { sender_id: `eq.${meId}`, receiver_id: `eq.${otherId}` })
+    dbCount('messages', { sender_id: `eq.${meId}`, receiver_id: `eq.${otherId}` }),
+    dbCount('messages', { sender_id: `eq.${otherId}`, receiver_id: `eq.${meId}` }),
+    dbSelect('messages', { select: 'id', sender_id: `eq.${meId}`, receiver_id: `eq.${otherId}`, order: 'id.desc', limit: 1 }),
+    dbSelect('messages', { select: 'id', sender_id: `eq.${otherId}`, receiver_id: `eq.${meId}`, order: 'id.desc', limit: 1 })
   ])
-  return buildRelation(a > 0, b > 0, c)
+  const mineId = Number(lastMine[0]?.id || 0)
+  const theirsId = Number(lastTheirs[0]?.id || 0)
+  const lastSender: 'me' | 'them' | null = !mineId && !theirsId ? null : (mineId > theirsId ? 'me' : 'them')
+  return buildRelation(a > 0, b > 0, sent, lastSender, received > 0)
 }
 
 async function handleUserFollow(ctx: Ctx) {
@@ -1314,12 +1331,15 @@ async function handleMessageConversations(ctx: Ctx) {
     or: `(sender_id.eq.${u.id},receiver_id.eq.${u.id})`, order: 'id.desc'
   })
   if (!rows.length) return ok({ list: [], total_unread: 0 })
-  const peerMap = new Map<number, { last: any; unread: number }>()
+  const peerMap = new Map<number, { last: any; unread: number; received: number }>()
   for (const m of rows) {
     const peer = Number(m.sender_id) === u.id ? Number(m.receiver_id) : Number(m.sender_id)
     let item = peerMap.get(peer)
-    if (!item) { item = { last: m, unread: 0 }; peerMap.set(peer, item) }
-    if (Number(m.receiver_id) === u.id && !m.is_read) item.unread += 1
+    if (!item) { item = { last: m, unread: 0, received: 0 }; peerMap.set(peer, item) }
+    if (Number(m.receiver_id) === u.id) {
+      if (!m.is_read) item.unread += 1
+      item.received += 1
+    }
   }
   const peerIds = [...peerMap.keys()]
   const [umap, myFollowingRows, myFollowerRows, sentRows] = await Promise.all([
@@ -1338,7 +1358,11 @@ async function handleMessageConversations(ctx: Ctx) {
     const user = umap.get(peer)
     if (!user || user.disabled) continue
     const { disabled: _disabled, ...pub } = user
-    const rel = buildRelation(followingSet.has(peer), followerSet.has(peer), sentMap.get(peer) || 0)
+    const lastSender: 'me' | 'them' = Number(item.last.sender_id) === u.id ? 'me' : 'them'
+    const rel = buildRelation(
+      followingSet.has(peer), followerSet.has(peer), sentMap.get(peer) || 0,
+      lastSender, item.received > 0
+    )
     list.push({
       user: pub,
       last_message: {
@@ -1389,11 +1413,14 @@ async function handleMessageSend(ctx: Ctx) {
   if (!target) throw new HttpError(404, '用户不存在')
 
   const relation = await followRelation(u.id, receiverId)
-  if (!relation.is_following) {
-    throw new HttpError(403, '请先关注对方再发送私信', { needFollow: true, reason: 'need_follow', relation })
-  }
-  if (!relation.mutual && relation.sent_count >= MAX_UNMUTUAL_MESSAGES) {
-    throw new HttpError(403, '对方回关前，你只能发送 1 条消息', { limitReached: true, reason: 'limit_reached', relation })
+  if (!relation.can_send) {
+    if (relation.reason === 'waiting_reply') {
+      throw new HttpError(403, '你已发送消息，等待对方回复后才能继续发送', { waitingReply: true, limitReached: true, reason: 'waiting_reply', relation })
+    }
+    if (!relation.is_following) {
+      throw new HttpError(403, '请先关注对方再发送私信', { needFollow: true, reason: relation.follows_me ? 'follow_back' : 'need_follow', relation })
+    }
+    throw new HttpError(403, '暂时无法发送，请稍后再试', { reason: relation.reason, relation })
   }
   const [row] = await dbInsert('messages', { sender_id: u.id, receiver_id: receiverId, content })
   const nextRelation = await followRelation(u.id, receiverId)
