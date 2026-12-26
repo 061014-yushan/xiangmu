@@ -49,11 +49,13 @@
     </header>
     <main class="main"><router-view /></main>
     <footer class="footer">毛孩之家 · 宠物救助与领养平台 · 守护专题：街角守望 / 宠爱接力 / 异宠守护<br/>让每一次救助都被记录，让每一只毛孩都有家</footer>
+    <TabBar />
   </div>
 </template>
 <script setup>
 import { onMounted, onBeforeUnmount, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import TabBar from '@/components/TabBar.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useMessageStore } from '@/stores/messages'
 const auth = useAuthStore()

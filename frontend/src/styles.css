@@ -1261,3 +1261,46 @@ textarea { resize: vertical; min-height: 70px; }
   .guard-stat-num b { font-size: 21px; }
   .guard-stat-ico { font-size: 17px; right: 10px; top: 10px; }
 }
+
+/* ============================================================
+   底部栏目（类似微信底部 TabBar：首页 / 社区 / 守护驿站 / 消息 / 我的）
+   ============================================================ */
+.tabbar {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 35;
+  background: rgba(255,255,255,.97);
+  -webkit-backdrop-filter: saturate(180%) blur(14px); backdrop-filter: saturate(180%) blur(14px);
+  border-top: 1px solid var(--line);
+  box-shadow: 0 -6px 24px rgba(24,32,38,.07);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+.tabbar-inner {
+  max-width: 680px; margin: 0 auto; display: flex; align-items: stretch; padding: 4px 6px;
+}
+.tab {
+  position: relative; flex: 1 1 0; min-width: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  padding: 6px 2px 5px; border-radius: 10px;
+  color: #8a949e; font-size: 11px; font-weight: 500; line-height: 1.25;
+  text-decoration: none; transition: color .15s, background .15s;
+}
+.tab:hover { text-decoration: none; color: var(--brand-dark); }
+.tab.active { color: var(--brand); font-weight: 700; }
+.tab-ico { display: grid; place-items: center; width: 26px; height: 26px; }
+.tab-ico svg { width: 24px; height: 24px; display: block; }
+.tab.active .tab-ico svg { stroke-width: 2.2; filter: drop-shadow(0 2px 5px rgba(255,106,61,.3)); }
+.tab-txt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.tab-badge {
+  position: absolute; top: 2px; left: 50%; margin-left: 6px; min-width: 17px; height: 17px; padding: 0 4px;
+  border-radius: 999px; background: var(--danger); color: #fff; font-size: 10px; font-weight: 700;
+  line-height: 17px; text-align: center; box-shadow: 0 0 0 2px #fff; box-sizing: border-box;
+}
+/* 给底部栏让出空间：页脚不贴底，悬浮按钮抬到栏上方 */
+.footer { padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
+.float-btn { bottom: calc(82px + env(safe-area-inset-bottom, 0px)); }
+@media (max-width: 640px) {
+  .tabbar-inner { padding: 4px 2px; }
+  .tab { padding: 5px 1px 4px; font-size: 10.5px; }
+  .tab-ico { width: 24px; height: 24px; }
+  .tab-ico svg { width: 22px; height: 22px; }
+  .float-btn { right: 16px; }
+}

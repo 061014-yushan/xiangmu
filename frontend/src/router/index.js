@@ -18,6 +18,14 @@ const routes = [
       { path: 'activities', name: 'activities', component: () => import('@/views/Activities.vue'), meta: { public: true } },
       { path: 'activities/:id', name: 'activity-detail', component: () => import('@/views/ActivityDetail.vue'), meta: { public: true } },
       { path: 'users/:id', name: 'user-profile', component: () => import('@/views/UserProfile.vue'), meta: { public: true } },
+      // 底部栏目「我的」统一入口：已登录落到自己的主页，未登录回登录页
+      {
+        path: 'me', name: 'me',
+        redirect: () => {
+          const auth = useAuthStore()
+          return auth.isLoggedIn && auth.user?.id ? `/users/${auth.user.id}` : { path: '/login', query: { redirect: '/me' } }
+        }
+      },
       { path: 'verify', name: 'verify', component: () => import('@/views/Verify.vue'), meta: { roles: ['user', 'volunteer', 'admin'] } },
       { path: 'my/applications', name: 'my-applications', component: () => import('@/views/MyApplications.vue'), meta: { roles: ['user', 'volunteer', 'admin'] } },
       { path: 'rescues', name: 'my-rescues', component: () => import('@/views/MyRescues.vue') },
