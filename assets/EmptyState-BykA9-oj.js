@@ -1,0 +1,1 @@
+import{o as s,c,a as e,t as a}from"./index-DJIe7rYp.js";const o={class:"empty"},n={class:"ico"},p={__name:"EmptyState",props:{text:{type:String,default:"暂无数据"},icon:{type:String,default:"🐾"}},setup(t){return(i,r)=>(s(),c("div",o,[e("div",n,a(t.icon),1),e("p",null,a(t.text),1)]))}};export{p as _};
