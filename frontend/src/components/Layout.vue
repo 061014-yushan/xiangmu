@@ -6,13 +6,8 @@
           <span class="logo">🐾</span>
           <span>毛孩之家<em> · 救助领养</em></span>
         </router-link>
+        <!-- 首页 / 社区 / 消息 / 守护驿站在底部栏目已有入口，顶部不再重复 -->
         <nav class="nav">
-          <router-link to="/" :class="{ active: navOn('/') }">首页</router-link>
-          <router-link to="/community" :class="{ active: navOn('/community') }">社区</router-link>
-          <router-link v-if="auth.isLoggedIn" to="/messages" :class="{ active: navOn('/messages') }">
-            消息<span v-if="msg.unread" class="nav-badge">{{ msg.unread > 99 ? '99+' : msg.unread }}</span>
-          </router-link>
-          <router-link to="/topics" :class="{ active: navOn('/topics') }">守护驿站</router-link>
           <router-link to="/videos" :class="{ active: navOn('/videos') }">守护课堂</router-link>
           <router-link to="/activities" :class="{ active: navOn('/activities') }">爱心活动</router-link>
           <router-link v-if="auth.isLoggedIn" to="/my/applications" :class="{ active: navOn('/my/applications') }">我的申请</router-link>
@@ -32,9 +27,10 @@
         </nav>
         <div class="userbox">
           <template v-if="auth.isLoggedIn">
-            <span class="avatar">{{ (auth.user?.name || 'U').slice(0, 1) }}</span>
-            <span class="uname">{{ auth.user?.name }}</span>
-            <router-link :to="'/users/' + auth.user?.id" class="prof-link">我的主页</router-link>
+            <router-link :to="'/users/' + auth.user?.id" class="userbox-me" title="我的主页">
+              <span class="avatar">{{ (auth.user?.name || 'U').slice(0, 1) }}</span>
+              <span class="uname">{{ auth.user?.name }}</span>
+            </router-link>
             <span v-if="auth.user?.verified" class="badge-verified">✓ 已实名</span>
             <router-link v-else to="/verify" class="badge-unverified">去实名</router-link>
             <span v-if="auth.orgVerified" class="badge-org" :title="auth.orgName">🏥 认证机构</span>
