@@ -1373,3 +1373,10 @@ textarea { resize: vertical; min-height: 70px; }
 @media (max-width: 400px) {
   .nav-row a { padding: 7px 10px; font-size: 13px; }
 }
+
+/* 未登录访问个人功能时，登录页显示引导提示 */
+.login-need {
+  margin: 10px 0 0; padding: 8px 12px; border-radius: 8px;
+  background: #fff6ec; border: 1px solid #ffd9b8; color: #a25519;
+  font-size: 13px; line-height: 1.5; text-align: center;
+}

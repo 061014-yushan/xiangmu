@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import { toast, toasts } from '@/utils/toast'
 import Layout from '@/components/Layout.vue'
 
 const routes = [
@@ -48,7 +49,10 @@ router.beforeEach(async (to) => {
   const auth = useAuthStore()
   if (auth.token && !auth.user) { try { await auth.me() } catch { auth.logout() } }
   if (!to.meta.public) {
-    if (!auth.token) return { path: '/login', query: { redirect: to.fullPath } }
+    if (!auth.token) {
+      if (!toasts.some((t) => t.msg === '请先登录后再进行此操作')) toast('请先登录后再进行此操作')
+      return { path: '/login', query: { redirect: to.fullPath } }
+    }
     if (!auth.user) { auth.logout(); return { path: '/login' } }
   }
   if (to.meta.roles && !to.meta.roles.includes(auth.role))

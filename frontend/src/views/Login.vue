@@ -3,6 +3,7 @@
     <div class="logo-big">🐾</div>
     <h1>毛孩之家</h1>
     <p class="sub">宠物救助与领养平台 · 让每一次救助都被记录</p>
+    <p v-if="route.query.redirect" class="login-need">🔒 请先登录后再继续操作，登录成功后会自动返回</p>
     <form @submit.prevent="onLogin">
       <label>用户名</label><input v-model="f.username" autocomplete="username" placeholder="请输入用户名" />
       <label>密码</label><input v-model="f.password" type="password" autocomplete="current-password" placeholder="请输入密码" />
