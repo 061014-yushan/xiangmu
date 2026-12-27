@@ -16,11 +16,11 @@ INSERT OR IGNORE INTO users (id, username, password_hash, name, role, phone) VAL
 
 -- 动物档案（覆盖各状态，便于演示筛选与状态机）
 INSERT INTO animals (id, name, type, status, found_location, found_at, description, health_note, vaccinated, neutered, cover_image, created_by) VALUES
-  (1, '小橘', 'cat', 'available', '幸福小区3号楼下',  '2026-11-20', '橘猫，约1岁，亲人', '健康，已驱虫', 1, 1, '/images/cat1.jpg', 2),
-  (2, '煤球', 'cat', 'rescuing',  '阳光花园车库',    '2026-12-01', '黑猫，胆小',       '待送医检查',   0, 0, '/images/cat2.jpg', 2),
-  (3, '大黄', 'dog', 'adopted',   '人民路菜市场后门', '2026-10-15', '土狗，性格温顺',   '健康',         1, 1, '/images/dog1.jpg', 1),
-  (4, '小雪', 'cat', 'observed',  '和平里1号楼门口',  '2026-12-10', '白色长毛猫，疑似走失', '—',         0, 0, NULL, 3),
-  (5, '豆豆', 'dog', 'available', '东湖公园南门',    '2026-11-28', '串串幼犬，约3个月', '轻微皮肤病，治疗中', 1, 0, '/images/dog2.jpg', 2);
+  (1, '小橘', 'cat', 'available', '幸福小区3号楼下',  '2026-11-20', '橘猫，约1岁，亲人', '健康，已驱虫', 1, 1, '/uploads/pet-xiaoju.jpg', 2),
+  (2, '煤球', 'cat', 'rescuing',  '阳光花园车库',    '2026-12-01', '黑猫，胆小',       '待送医检查',   0, 0, '/uploads/pet-meiqiu.jpg', 2),
+  (3, '大黄', 'dog', 'adopted',   '人民路菜市场后门', '2026-10-15', '土狗，性格温顺',   '健康',         1, 1, '/uploads/pet-dahuang.jpg', 1),
+  (4, '小雪', 'cat', 'observed',  '和平里1号楼门口',  '2026-12-10', '白色长毛猫，疑似走失', '—',         0, 0, '/uploads/pet-xiaoxue.jpg', 3),
+  (5, '豆豆', 'dog', 'available', '东湖公园南门',    '2026-11-28', '串串幼犬，约3个月', '轻微皮肤病，治疗中', 1, 0, '/uploads/pet-doudou.jpg', 2);
 
 -- 救助记录（时间线）
 INSERT INTO rescue_records (animal_id, rescuer_id, action, description, created_at) VALUES
@@ -46,13 +46,13 @@ UPDATE users SET verified = 1, verified_at = '2026-11-01 09:00:00', real_name = 
 UPDATE users SET verified = 1, verified_at = '2026-11-01 09:00:00', real_name = '志愿者小李' WHERE id = 2;
 UPDATE users SET verified = 1, verified_at = '2026-11-01 09:00:00', real_name = '王女士'     WHERE id = 3;
 
--- 社区动态（配图由 backend/uploads/seed-*.png 提供）
+-- 社区动态（配图为 backend/uploads 下对应的真实宠物照片）
 INSERT INTO posts (id, author_id, title, content, image_path, tags, category, category_src, likes, created_at) VALUES
-  (1, 3, '小区门口捡到一只受伤的小橘猫',   '前腿被玻璃划伤了，我先用湿巾擦了血，谁有救助经验帮帮忙？',          '/uploads/seed-cat.png',    '小猫,小区门口,急需救助', '猫咪', 'tags', 12, '2026-12-14 08:30:00'),
-  (2, 2, '已接走：车库里的黑猫煤球',       '投喂了三天终于敢靠近了，已送救助站检查，谢谢大家围观。',              '/uploads/seed-cat.png',    '黑猫,救助成功',         '猫咪', 'tags', 25, '2026-12-02 20:10:00'),
-  (3, 3, '东湖公园的串串小狗在等一个家',   '疫苗绝育都做好了，性格超好，想领养的朋友看过来。',                    '/uploads/seed-dog.png',    '小狗,待领养',           '狗狗', 'tags', 18, '2026-12-12 15:40:00'),
-  (4, 2, '草丛里好像有只小动物在叫',       '听声音像小兔子，暂时没找到，有看到的朋友吗？',                        '/uploads/seed-rabbit.png', '',                    '兔子', 'ai',   5,  '2026-12-15 19:22:00'),
-  (5, 3, '楼下那只橘猫好像不怕人了',       '每天傍晚都在花坛边，喂了火腿肠居然吃了，太可爱了。',                  NULL,                   '橘猫',                 '猫咪', 'tags', 9,  '2026-12-16 07:50:00');
+  (1, 3, '小区门口捡到一只受伤的小橘猫',   '前腿被玻璃划伤了，我先用湿巾擦了血，谁有救助经验帮帮忙？',          '/uploads/pet-xiaoju.jpg',    '小猫,小区门口,急需救助', '猫咪', 'tags', 12, '2026-12-14 08:30:00'),
+  (2, 2, '已接走：车库里的黑猫煤球',       '投喂了三天终于敢靠近了，已送救助站检查，谢谢大家围观。',              '/uploads/pet-meiqiu.jpg',    '黑猫,救助成功',         '猫咪', 'tags', 25, '2026-12-02 20:10:00'),
+  (3, 3, '东湖公园的串串小狗在等一个家',   '疫苗绝育都做好了，性格超好，想领养的朋友看过来。',                    '/uploads/pet-doudou.jpg',    '小狗,待领养',           '狗狗', 'tags', 18, '2026-12-12 15:40:00'),
+  (4, 2, '草丛里好像有只小动物在叫',       '听声音像小兔子，暂时没找到，有看到的朋友吗？',                        '/uploads/post-rabbit-grass.jpg', '',              '兔子', 'ai',   5,  '2026-12-15 19:22:00'),
+  (5, 3, '楼下那只橘猫好像不怕人了',       '每天傍晚都在花坛边，喂了火腿肠居然吃了，太可爱了。',                  '/uploads/pet-xiaoju.jpg',  '橘猫',                 '猫咪', 'tags', 9,  '2026-12-16 07:50:00');
 
 -- 社区评论
 INSERT INTO post_comments (post_id, author_id, content, created_at) VALUES
@@ -65,13 +65,13 @@ INSERT INTO post_comments (post_id, author_id, content, created_at) VALUES
 INSERT INTO updates (id, animal_id, author_id, source, title, content, image_path, likes, created_at) VALUES
   (1, 1, 2, 'center',  '小橘体检通过，疫苗驱虫绝育全部完成',
    '小橘的全面体检结果出来了：一切健康！疫苗已打满、完成驱虫和绝育，恢复得很好。现在性格越来越亲人，会主动蹭人，适合有经验的家庭领养，欢迎预约来院里见面。',
-   '/uploads/seed-cat.png', 18, '2026-12-10 10:00:00'),
+   '/uploads/pet-xiaoju.jpg', 18, '2026-12-10 10:00:00'),
   (2, 2, 1, 'center',  '煤球隔离观察中：呼吸道小感染，用药中',
    '煤球送站检查后确诊轻微上呼吸道感染，目前用药治疗，精神一天天好起来。它刚来时特别胆小躲在笼后，这两天已经开始摇尾巴讨食了，进步很大。',
-   NULL, 9, '2026-12-13 16:40:00'),
+   '/uploads/pet-meiqiu.jpg', 9, '2026-12-13 16:40:00'),
   (3, 3, 3, 'adopter', '大黄到家一个月：成了全家的守门员',
    '大黄接回家正好一个月！从最初躲在床底到现在每天在门口等我们下班，毛发也养得油光水滑。它和家里的小朋友相处得很好，谢谢救助团队当初的照顾和后续回访。',
-   '/uploads/seed-dog.png', 32, '2026-12-08 20:30:00'),
+   '/uploads/pet-dahuang.jpg', 32, '2026-12-08 20:30:00'),
   (4, 3, 3, 'adopter', '大黄近况：体重涨了 1 斤，开始学握手',
    '上个月的大黄还有点瘦，现在已经圆了一圈，体重涨了 1 斤。每天散步两趟，还教会了握手和转圈。附上今天的"工作照"，它现在觉得自己是看家主力。',
-   NULL, 15, '2026-12-15 19:00:00');
+   '/uploads/pet-dahuang.jpg', 15, '2026-12-15 19:00:00');

@@ -20,7 +20,7 @@ INSERT INTO updates
 SELECT NULL, (SELECT id FROM users WHERE username='center'), 'center',
        '团子一周复诊：猫藓明显好转，营养补充进行中',
        '复诊记录：皮肤患处开始长出新毛，真菌检查转弱阳性，精神和食欲都正常，无咳嗽流涕等感冒症状。钙剂与高蛋白处方粮继续使用，体重回升 120g。整体从「需治疗」调整为「亚健康」，预计再观察两周即可进入待领养名单。',
-       NULL,
+       '/uploads/pet-tuanzi.jpg',
        '团子', '猫藓好转，仍有轻度缺钙', '康复中',
        '{"vaccinated":"待补种","cold":"无","overall":"亚健康","issues":"猫藓（好转）、轻度缺钙"}',
        14, '2026-12-17 09:05:00'
@@ -32,7 +32,7 @@ INSERT INTO updates
 SELECT 1, (SELECT id FROM users WHERE username='center'), 'center',
        '小橘疫苗补种完成：体检各项正常',
        '小橘今天完成第二针猫三联补种，观察半小时无过敏反应。体检复查：体温、心肺、皮肤均正常，无猫藓复发、无感冒症状，营养状况良好。救助流程到此闭环，转入待领养名单，欢迎预约见面。',
-       '/uploads/seed-cat.png',
+       '/uploads/pet-xiaoju.jpg',
        '小橘', '无异常，疫苗后观察正常', '待领养',
        '{"vaccinated":"已接种","cold":"无","overall":"健康","issues":"无"}',
        31, '2026-12-15 15:40:00'
