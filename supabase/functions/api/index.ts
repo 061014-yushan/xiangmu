@@ -1813,6 +1813,8 @@ function corsHeaders(req: Request): Record<string, string> {
     'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-Requested-With, apikey',
     'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
     'Access-Control-Max-Age': '86400',
+    // 接口数据不缓存，数据更新后刷新即可看到最新内容
+    'Cache-Control': 'no-store',
     Vary: 'Origin'
   }
 }

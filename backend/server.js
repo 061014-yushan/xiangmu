@@ -10,6 +10,8 @@ require('./src/db')
 const app = express()
 app.use(cors())
 app.use(express.json())
+// 接口数据一律不缓存：数据库里换了封面/内容后，刷新即可看到最新结果
+app.use('/api', (req, res, next) => { res.set('Cache-Control', 'no-store'); next() })
 
 // 统一错误处理
 app.use((err, req, res, next) => {
