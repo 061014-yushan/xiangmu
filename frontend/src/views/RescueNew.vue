@@ -60,8 +60,7 @@
       <p v-if="!canSetStatus" class="field-hint">普通居民登记统一从「待救助」开始，后续阶段由救助机构 / 志愿者核实后调整。</p>
     </div>
     <label>现场状况（客观描述）</label>
-    <textarea v-model="f.description" placeholder="只写你看到的情况：毛色、精神状态、有无外伤、所处环境、已做过的处理…"></textarea>
-    <p class="field-hint">⚠️ 请勿自行判断病因或健康状况。宠物现在的状态由什么原因导致、身体是否健康，需要救助机构 / 认证机构体检核实后发布；这里只记录你看到的现场情况。</p>
+    <textarea v-model="f.description" placeholder="只写看到的现场情况：毛色、精神状态、有无外伤、所处环境、已做过的处理；不自行判断病因或健康结论，由救助机构核实…"></textarea>
     <label>现场照片（强烈建议上传）</label>
     <input ref="fileRef" type="file" accept="image/*" capture="environment" hidden @change="onPickFile" />
     <div v-if="!f.image" class="upload-drop rescue-drop" @click="fileRef && fileRef.click()">
