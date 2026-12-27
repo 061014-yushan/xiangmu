@@ -1341,3 +1341,9 @@ textarea { resize: vertical; min-height: 70px; }
   .badge-verified, .badge-unverified, .badge-org { font-size: 11px; padding: 2px 6px; }
   .topbar-inner { padding: 8px 10px; gap: 8px; }
 }
+
+/* 手机端顶部导航补回「首页 / 社区 / 守护驿站」；桌面端隐藏，避免与底部栏目重复 */
+.nav-mobile-only { display: none; }
+@media (max-width: 900px) {
+  .nav-mobile-only { display: inline-flex; }
+}
