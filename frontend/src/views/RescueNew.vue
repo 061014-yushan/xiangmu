@@ -1,6 +1,6 @@
 <template>
-  <!-- 未实名认证：引导实名（垂直居中），而不是"无权限" -->
-  <div v-if="!auth.verified" style="min-height:calc(100vh - 200px);display:grid;place-items:center;padding:24px 16px">
+  <!-- 已登录但未实名认证：引导实名（垂直居中），而不是"无权限"；未登录可直接查看填写页 -->
+  <div v-if="auth.isLoggedIn && !auth.verified" style="min-height:calc(100vh - 200px);display:grid;place-items:center;padding:24px 16px">
     <div class="card" style="max-width:520px;padding:36px 30px;text-align:center">
       <div style="font-size:44px">🛡️</div>
       <h2 style="margin:10px 0 6px">需要先完成实名认证</h2>
@@ -15,6 +15,7 @@
   <div v-else class="card rescue-card">
     <h2>救助登记</h2>
     <p class="muted small">可为一只新的宠物建档并记录首次救助（街角守望 / 宠爱接力 / 异宠守护），或对已有动物补充一条救助记录。</p>
+    <p v-if="!auth.isLoggedIn" class="field-hint guest-notice">🔒 未登录也可以先填写登记信息；点击「提交登记」或上传照片时会提示先登录，登录后自动回到本页并保留已填内容。</p>
     <label>救助动作</label>
     <select v-model="f.action">
       <option>发现</option><option>接回</option><option>送医</option><option>疫苗</option><option>绝育</option><option>治疗</option>
@@ -92,6 +93,21 @@ const f = reactive({ action: '发现', animal_id: '', name: '', type: 'cat', typ
 const animals = ref([]), loading = ref(false), uploading = ref(false)
 const fileRef = ref(null)
 const canSetStatus = computed(() => ['volunteer', 'admin'].includes(auth.role) || auth.orgVerified)
+const DRAFT_KEY = 'rescue_new_draft'
+function saveDraft() {
+  try { sessionStorage.setItem(DRAFT_KEY, JSON.stringify(f)) } catch { /* 忽略存储不可用 */ }
+}
+function restoreDraft() {
+  try {
+    const raw = sessionStorage.getItem(DRAFT_KEY)
+    if (raw) Object.assign(f, JSON.parse(raw))
+  } catch { /* 忽略损坏的草稿 */ }
+}
+function guestLogin() {
+  saveDraft()
+  toast('请先登录后再进行救助登记')
+  router.push({ path: '/login', query: { redirect: '/rescues/new' } })
+}
 async function onPick() {}
 async function onPickFile(e) {
   const file = e.target.files && e.target.files[0]
@@ -99,6 +115,7 @@ async function onPickFile(e) {
   e.target.value = ''
 }
 async function uploadFile(file) {
+  if (!auth.isLoggedIn) return guestLogin()
   if (!/^image\//.test(file.type)) { toast('请选择图片文件'); return }
   uploading.value = true
   try { f.image = (await Upload.upload(file)).data.url }
@@ -106,6 +123,7 @@ async function uploadFile(file) {
   uploading.value = false
 }
 function submit() {
+  if (!auth.isLoggedIn) return guestLogin()
   if (!f.animal_id) {
     if (!f.name) return toast('请填写动物名称')
     if (!f.type) return toast('请选择动物类型')
@@ -119,6 +137,7 @@ function submit() {
   else Object.assign(payload, { name: f.name, type, status: f.status, found_location: f.found_location,
     topic: f.topic, adoption_type: f.adoption_type, transfer_contact: f.adoption_type === 'transfer' ? f.transfer_contact : null })
   Rescue.create(payload).then(() => {
+    try { sessionStorage.removeItem(DRAFT_KEY) } catch { /* 忽略 */ }
     toast('登记成功', 'ok')
     // 居民角色的工作台是首页；志愿者/管理员进入"我的救助"
     router.push(['volunteer', 'admin'].includes(auth.role) ? '/rescues' : '/')
@@ -126,7 +145,8 @@ function submit() {
     .catch(() => { /* toast 统一提示 */ }).finally(() => loading.value = false)
 }
 onMounted(async () => {
-  if (!auth.verified) return
+  restoreDraft()
+  if (auth.isLoggedIn && !auth.verified) return
   const d = (await Animals.list({ pageSize: 100 })).data
   animals.value = d.list
 })

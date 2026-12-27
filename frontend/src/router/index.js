@@ -28,9 +28,10 @@ const routes = [
         }
       },
       { path: 'verify', name: 'verify', component: () => import('@/views/Verify.vue'), meta: { roles: ['user', 'volunteer', 'admin'] } },
-      { path: 'my/applications', name: 'my-applications', component: () => import('@/views/MyApplications.vue'), meta: { roles: ['user', 'volunteer', 'admin'] } },
-      { path: 'rescues', name: 'my-rescues', component: () => import('@/views/MyRescues.vue') },
-      { path: 'rescues/new', name: 'rescue-new', component: () => import('@/views/RescueNew.vue'), meta: { roles: ['user', 'volunteer', 'admin'] } },
+      // 有无登录都可查看；未登录仅在实际提交登记 / 操作记录时提示先登录
+      { path: 'my/applications', name: 'my-applications', component: () => import('@/views/MyApplications.vue'), meta: { public: true } },
+      { path: 'rescues', name: 'my-rescues', component: () => import('@/views/MyRescues.vue'), meta: { public: true } },
+      { path: 'rescues/new', name: 'rescue-new', component: () => import('@/views/RescueNew.vue'), meta: { public: true } },
       { path: 'admin/animals', name: 'admin-animals', component: () => import('@/views/admin/Animals.vue'), meta: { roles: ['admin'] } },
       { path: 'admin/adoptions', name: 'admin-adoptions', component: () => import('@/views/admin/Adoptions.vue'), meta: { roles: ['admin'] } },
       { path: 'admin/followups', name: 'admin-followups', component: () => import('@/views/admin/Followups.vue'), meta: { roles: ['admin', 'volunteer'] } },

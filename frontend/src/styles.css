@@ -1380,3 +1380,12 @@ textarea { resize: vertical; min-height: 70px; }
   background: #fff6ec; border: 1px solid #ffd9b8; color: #a25519;
   font-size: 13px; line-height: 1.5; text-align: center;
 }
+/* 未登录也可打开「我的申请 / 我的救助」，列表区显示登录引导 */
+.guest-panel {
+  max-width: 640px; margin: 18px auto; padding: 34px 24px; text-align: center;
+}
+.guest-ico { font-size: 40px; line-height: 1.2; }
+.guest-panel h3 { margin: 10px 0 6px; font-size: 17px; }
+.guest-panel p { margin: 0 auto 18px; max-width: 440px; font-size: 13px; line-height: 1.7; }
+.guest-actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+.guest-notice { margin: 0 0 14px; }

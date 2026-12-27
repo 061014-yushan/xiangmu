@@ -23,11 +23,11 @@
               <router-link to="/admin/org-certs" :class="{ active: navOn('/admin/org-certs') }">机构认证审核</router-link>
             </template>
           </div>
-          <!-- 登录与否都显示；未登录点击时提示先登录并跳转登录页 -->
+          <!-- 登录与否都显示，且均可直接打开对应页面 -->
           <div class="nav-row nav-user">
-            <router-link to="/my/applications" :class="{ active: navOn('/my/applications') }" @click="guardAuth($event)">我的申请</router-link>
-            <router-link to="/rescues/new" :class="{ active: navOn('/rescues/new') }" @click="guardAuth($event)">救助登记</router-link>
-            <router-link to="/rescues" :class="{ active: navOn('/rescues') }" @click="guardAuth($event)">我的救助</router-link>
+            <router-link to="/my/applications" :class="{ active: navOn('/my/applications') }">我的申请</router-link>
+            <router-link to="/rescues/new" :class="{ active: navOn('/rescues/new') }">救助登记</router-link>
+            <router-link to="/rescues" :class="{ active: navOn('/rescues') }">我的救助</router-link>
           </div>
         </nav>
         <div class="userbox">
@@ -59,7 +59,6 @@ import { useRoute, useRouter } from 'vue-router'
 import TabBar from '@/components/TabBar.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useMessageStore } from '@/stores/messages'
-import { toast } from '@/utils/toast'
 const auth = useAuthStore()
 const msg = useMessageStore()
 const route = useRoute()
@@ -81,11 +80,4 @@ function navOn(p) {
   return path === p || path.startsWith(p + '/')
 }
 function logout() { auth.logout(); router.push('/') }
-// 未登录时点顶部个人入口：提示需先登录，登录后回到原目标页面
-function guardAuth(e) {
-  if (auth.isLoggedIn) return
-  e.preventDefault()
-  toast('请先登录后再进行此操作')
-  router.push({ path: '/login', query: { redirect: e.currentTarget.getAttribute('href') } })
-}
 </script>
