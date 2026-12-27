@@ -8,26 +8,31 @@
         </router-link>
         <!-- 首页 / 社区 / 消息 / 守护驿站在底部栏目已有入口，顶部不再重复 -->
         <nav class="nav">
-          <!-- 手机端顶部补回三大主入口（桌面端隐藏，避免与底部栏目重复） -->
-          <router-link to="/" class="nav-mobile-only" :class="{ active: navOn('/') }">首页</router-link>
-          <router-link to="/community" class="nav-mobile-only" :class="{ active: navOn('/community') }">社区</router-link>
-          <router-link to="/topics" class="nav-mobile-only" :class="{ active: navOn('/topics') }">守护驿站</router-link>
-          <router-link to="/activities" :class="{ active: navOn('/activities') }">爱心活动</router-link>
-          <router-link to="/videos" :class="{ active: navOn('/videos') }">守护课堂</router-link>
-          <router-link v-if="auth.isLoggedIn" to="/my/applications" :class="{ active: navOn('/my/applications') }">我的申请</router-link>
-          <router-link v-if="auth.isLoggedIn" to="/rescues/new" :class="{ active: navOn('/rescues/new') }">救助登记</router-link>
-          <router-link v-if="auth.isLoggedIn" to="/rescues" :class="{ active: navOn('/rescues') }">我的救助</router-link>
-          <template v-if="auth.role === 'volunteer'">
-            <router-link to="/admin/followups" :class="{ active: navOn('/admin/followups') }">回访</router-link>
-          </template>
-          <template v-if="auth.role === 'admin'">
-            <router-link to="/admin/animals" :class="{ active: navOn('/admin/animals') }">动物档案</router-link>
-            <router-link to="/admin/adoptions" :class="{ active: navOn('/admin/adoptions') }">领养审核</router-link>
-            <router-link to="/admin/followups" :class="{ active: navOn('/admin/followups') }">回访管理</router-link>
-            <router-link to="/admin/dashboard" :class="{ active: navOn('/admin/dashboard') }">统计看板</router-link>
-            <router-link to="/admin/users" :class="{ active: navOn('/admin/users') }">用户管理</router-link>
-            <router-link to="/admin/org-certs" :class="{ active: navOn('/admin/org-certs') }">机构认证审核</router-link>
-          </template>
+          <div class="nav-row">
+            <!-- 手机端顶部补回三大主入口（桌面端隐藏，避免与底部栏目重复） -->
+            <router-link to="/" class="nav-mobile-only" :class="{ active: navOn('/') }">首页</router-link>
+            <router-link to="/community" class="nav-mobile-only" :class="{ active: navOn('/community') }">社区</router-link>
+            <router-link to="/topics" class="nav-mobile-only" :class="{ active: navOn('/topics') }">守护驿站</router-link>
+            <router-link to="/activities" :class="{ active: navOn('/activities') }">爱心活动</router-link>
+            <router-link to="/videos" :class="{ active: navOn('/videos') }">守护课堂</router-link>
+            <template v-if="auth.role === 'volunteer'">
+              <router-link to="/admin/followups" :class="{ active: navOn('/admin/followups') }">回访</router-link>
+            </template>
+            <template v-if="auth.role === 'admin'">
+              <router-link to="/admin/animals" :class="{ active: navOn('/admin/animals') }">动物档案</router-link>
+              <router-link to="/admin/adoptions" :class="{ active: navOn('/admin/adoptions') }">领养审核</router-link>
+              <router-link to="/admin/followups" :class="{ active: navOn('/admin/followups') }">回访管理</router-link>
+              <router-link to="/admin/dashboard" :class="{ active: navOn('/admin/dashboard') }">统计看板</router-link>
+              <router-link to="/admin/users" :class="{ active: navOn('/admin/users') }">用户管理</router-link>
+              <router-link to="/admin/org-certs" :class="{ active: navOn('/admin/org-certs') }">机构认证审核</router-link>
+            </template>
+          </div>
+          <!-- 登录后常用入口单独一行，手机端不必横滑就能看到「我的申请 / 救助登记 / 我的救助」 -->
+          <div v-if="auth.isLoggedIn" class="nav-row nav-user">
+            <router-link to="/my/applications" :class="{ active: navOn('/my/applications') }">我的申请</router-link>
+            <router-link to="/rescues/new" :class="{ active: navOn('/rescues/new') }">救助登记</router-link>
+            <router-link to="/rescues" :class="{ active: navOn('/rescues') }">我的救助</router-link>
+          </div>
         </nav>
         <div class="userbox">
           <template v-if="auth.isLoggedIn">
