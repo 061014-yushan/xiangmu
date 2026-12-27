@@ -74,7 +74,9 @@ const animalCols = raw.prepare('PRAGMA table_info(animals)').all().map((c) => c.
 for (const [col, def] of [
   ['topic', "TEXT NOT NULL DEFAULT 'stray'"],
   ['adoption_type', "TEXT NOT NULL DEFAULT 'stray'"],
-  ['transfer_contact', 'TEXT']
+  ['transfer_contact', 'TEXT'],
+  ['latitude', 'REAL'],
+  ['longitude', 'REAL']
 ]) {
   if (!animalCols.includes(col)) raw.exec(`ALTER TABLE animals ADD COLUMN ${col} ${def}`)
 }
@@ -119,6 +121,8 @@ db.exec(fs.readFileSync(path.join(projectRoot, 'db', 'seed_center_updates.sql'),
 db.exec(fs.readFileSync(path.join(projectRoot, 'db', 'seed_comment_heat.sql'), 'utf8'))
 // 救助专题演示数据：家养宠物 / 家养异宠 / 转让领养（幂等，可重复启动）
 db.exec(fs.readFileSync(path.join(projectRoot, 'db', 'seed_topics.sql'), 'utf8'))
+// 演示档案定位坐标（幂等，仅补齐尚无坐标的记录）
+db.exec(fs.readFileSync(path.join(projectRoot, 'db', 'seed_locations.sql'), 'utf8'))
 
 // 用真实 bcrypt 哈希替换 seed 中的占位符
 const accounts = { admin: 'Admin@123', volunteer: 'Volunteer@123', resident: 'Resident@123', center: 'Center@123' }

@@ -71,6 +71,15 @@ function oq(kw: unknown): string {
   return `"*${String(kw ?? '').replace(/["\\]/g, ' ')}*"`
 }
 
+// 地图选点坐标（GCJ-02）校验归一化；无效值返回 null
+function mapCoord(v: unknown, min: number, max: number): number | null {
+  if (v === undefined || v === null || v === '') return null
+  const n = Number(v)
+  return Number.isFinite(n) && n >= min && n <= max ? Math.round(n * 1e6) / 1e6 : null
+}
+const mapLat = (v: unknown) => mapCoord(v, -90, 90)
+const mapLng = (v: unknown) => mapCoord(v, -180, 180)
+
 // 18 位身份证号校验：格式 + 末位校验码（GB 11643-1999）
 function validIdCard(id: string): boolean {
   if (!/^\d{17}[\dXx]$/.test(id)) return false
@@ -467,7 +476,7 @@ async function handleAnimalList(ctx: Ctx) {
   const total = await dbCount('animals', where)
   const list = await dbSelect('animals', {
     ...where,
-    select: 'id,name,type,status,found_location,found_at,description,health_note,vaccinated,neutered,cover_image,topic,adoption_type,transfer_contact',
+    select: 'id,name,type,status,found_location,latitude,longitude,found_at,description,health_note,vaccinated,neutered,cover_image,topic,adoption_type,transfer_contact',
     order: 'id.desc', limit: ps, offset: (p - 1) * ps
   })
   if (list.length) {
@@ -517,14 +526,14 @@ async function handleAnimalCreate(ctx: Ctx) {
   const u = await requireAuth(ctx.req)
   requireRole(u, 'admin')
   const b = (await ctx.body()) || {}
-  const { name, type, status, found_location, found_at, description, health_note, vaccinated, neutered, cover_image,
+  const { name, type, status, found_location, latitude: lat, longitude: lng, found_at, description, health_note, vaccinated, neutered, cover_image,
     topic, adoption_type, transfer_contact } = b
   if (!name || !type) throw new HttpError(422, '名称和类型必填')
   const tp = TOPICS.includes(topic) ? topic : 'stray'
   const at = ADOPTION_TYPES.includes(adoption_type) ? adoption_type : 'stray'
   const [row] = await dbInsert('animals', {
     name: String(name), type: String(type), status: status || 'observed',
-    found_location: found_location || null, found_at: found_at || null,
+    found_location: found_location || null, latitude: mapLat(lat), longitude: mapLng(lng), found_at: found_at || null,
     description: description || null, health_note: health_note || null,
     vaccinated: vaccinated ? 1 : 0, neutered: neutered ? 1 : 0,
     cover_image: lenientImage(cover_image), created_by: u.id,
@@ -551,6 +560,8 @@ async function handleAnimalUpdate(ctx: Ctx) {
     type: b.type ?? a.type,
     status: b.status ?? a.status,
     found_location: b.found_location ?? a.found_location,
+    latitude: b.latitude !== undefined ? mapLat(b.latitude) : a.latitude,
+    longitude: b.longitude !== undefined ? mapLng(b.longitude) : a.longitude,
     found_at: b.found_at ?? a.found_at,
     description: b.description ?? a.description,
     health_note: b.health_note ?? a.health_note,
@@ -1567,6 +1578,10 @@ async function handleRescueCreate(ctx: Ctx) {
     if (b.neutered != null) patch.neutered = b.neutered ? 1 : 0
     if (b.status && canSetStatus) patch.status = b.status
     if (img && !a.cover_image) patch.cover_image = img
+    if (b.latitude != null && b.longitude != null) {
+      const lat = mapLat(b.latitude), lng = mapLng(b.longitude)
+      if (lat !== null && lng !== null) { patch.latitude = lat; patch.longitude = lng }
+    }
     if (Object.keys(patch).length) {
       patch.updated_at = now()
       await dbUpdate('animals', { id: `eq.${animalId}` }, patch, 'id')
@@ -1578,7 +1593,8 @@ async function handleRescueCreate(ctx: Ctx) {
     const contact = at === 'transfer' ? (String(b.transfer_contact || '').trim().slice(0, 80) || null) : null
     const [a] = await dbInsert('animals', {
       name: String(b.name), type: String(b.type), status,
-      found_location: b.found_location || null, found_at: b.found_at || null,
+      found_location: b.found_location || null, latitude: mapLat(b.latitude), longitude: mapLng(b.longitude),
+      found_at: b.found_at || null,
       description: b.description || null, cover_image: img, created_by: u.id,
       topic: tp, adoption_type: at, transfer_contact: contact
     }, 'id')

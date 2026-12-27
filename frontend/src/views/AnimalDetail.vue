@@ -13,11 +13,11 @@
           <span class="k">类型</span><span>{{ animalTypeText(a.type) }}</span>
           <span class="k">救助专题</span><span>{{ TOPICS[a.topic || 'stray'].label }}（{{ TOPICS[a.topic || 'stray'].examples }}）</span>
           <span class="k">领养方式</span><span>{{ adoptionLabel(a.adoption_type) }}{{ a.adoption_type === 'transfer' ? ' · 原主人转让，直接联系' : ' · 可在线提交领养申请' }}</span>
-          <span class="k">发现地点</span><span>{{ a.found_location || '—' }}</span>
           <span class="k">发现时间</span><span>{{ a.found_at || '—' }}</span>
           <span class="k">疫苗 / 绝育</span><span>{{ a.vaccinated ? '已接种' : '未接种' }} / {{ a.neutered ? '已绝育' : '未绝育' }}</span>
           <span class="k">健康情况</span><span>{{ a.health_note || '—' }}</span>
         </div>
+        <LocationNavigator :latitude="a.latitude" :longitude="a.longitude" :address="a.found_location" :title="a.name" />
       </div>
     </div>
 
@@ -64,6 +64,7 @@ import { useAuthStore } from '@/stores/auth'
 import StatusTag from '@/components/StatusTag.vue'
 import Timeline from '@/components/Timeline.vue'
 import EmptyState from '@/components/EmptyState.vue'
+import LocationNavigator from '@/components/LocationNavigator.vue'
 import { TOPICS, topicLabel, adoptionLabel, animalTypeText, animalTypeEmoji } from '@/utils/topics'
 import { toast } from '@/utils/toast'
 const route = useRoute(), auth = useAuthStore()

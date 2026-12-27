@@ -37,6 +37,8 @@ CREATE TABLE IF NOT EXISTS animals (
   -- 状态机：observed 待救助 -> rescuing 救助中 -> available 待领养
   --         -> adopted 已领养 -> closed 已结案
   found_location  TEXT,                                     -- 发现地点
+  latitude        REAL,                                     -- 定位纬度（GCJ-02，腾讯地图坐标系）
+  longitude       REAL,                                     -- 定位经度（GCJ-02，腾讯地图坐标系）
   found_at        TEXT,                                     -- 发现时间
   description     TEXT,                                     -- 描述：毛色、性格
   health_note     TEXT,                                     -- 健康情况说明

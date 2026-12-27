@@ -1389,3 +1389,48 @@ textarea { resize: vertical; min-height: 70px; }
 .guest-panel p { margin: 0 auto 18px; max-width: 440px; font-size: 13px; line-height: 1.7; }
 .guest-actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
 .guest-notice { margin: 0 0 14px; }
+
+/* ---------- 地图定位选点 / 一键导航（腾讯地图） ---------- */
+.loc-picker label { display: block; }
+.loc-input-row { display: flex; gap: 8px; align-items: stretch; }
+.loc-input-row input { flex: 1; min-width: 0; }
+.loc-input-row .btn { flex: none; white-space: nowrap; }
+.loc-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-top: 8px; font-size: 12px; color: var(--muted); }
+.loc-links { display: inline-flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.loc-links a, .loc-foot-actions a { color: var(--brand-dark); text-decoration: none; font-weight: 600; }
+.loc-links a:hover, .loc-foot-actions a:hover { text-decoration: underline; }
+.loc-links button { border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 12px; padding: 0; }
+.loc-links button:hover { color: var(--danger, #d9534f); }
+.loc-nav-card { margin-top: 12px; padding: 10px 14px; border-radius: var(--radius-sm); background: #fffaf4; border: 1px solid #ffd9b8; }
+.loc-nav-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.loc-nav-head > div { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.loc-nav-head b { font-size: 13px; }
+.loc-nav-head span { font-size: 13px; color: var(--muted); }
+.loc-mask { position: fixed; inset: 0; z-index: 2000; background: rgba(20, 28, 36, .55); display: grid; place-items: center; padding: 16px; }
+.loc-dialog { width: 100%; max-width: 620px; background: #fff; border-radius: 12px; box-shadow: 0 18px 50px rgba(0,0,0,.22); overflow: hidden; display: flex; flex-direction: column; }
+.loc-dialog-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; border-bottom: 1px solid var(--line); font-size: 15px; }
+.loc-dialog-head button { border: 0; background: none; font-size: 18px; cursor: pointer; color: var(--muted); }
+.loc-search-row { display: flex; gap: 8px; padding: 10px 16px; }
+.loc-search-row input { flex: 1; }
+.loc-results { max-height: 150px; overflow: auto; border-top: 1px solid var(--line); }
+.loc-results button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; border: 0; border-bottom: 1px solid var(--line); background: #fff; padding: 8px 16px; text-align: left; cursor: pointer; }
+.loc-results button:hover { background: #fff8f1; }
+.loc-map { width: 100%; height: 340px; flex: 0 0 340px; background: #eef2f5; }
+.loc-dialog-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 10px 16px; border-top: 1px solid var(--line); }
+.loc-foot-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.nav-dialog { max-width: 680px; }
+.nav-dest { padding: 10px 16px 0; font-size: 13px; color: var(--muted); }
+.nav-modes { display: flex; gap: 6px; flex-wrap: wrap; padding: 10px 16px; }
+.nav-modes button { border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 5px 12px; font-size: 12px; cursor: pointer; }
+.nav-modes button.active { background: var(--brand); border-color: var(--brand); color: #fff; }
+.nav-route-info { padding: 10px 16px; font-size: 13px; color: var(--brand-dark); font-weight: 600; }
+.nav-fallback { padding: 14px 16px; }
+.nav-fallback-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+@media (max-width: 640px) {
+  .loc-input-row { flex-wrap: wrap; }
+  .loc-input-row input { flex: 1 0 100%; }
+  .loc-input-row .btn { flex: 1 1 45%; }
+  .loc-map { height: 270px; flex-basis: 270px; }
+  .loc-dialog-foot { flex-direction: column; align-items: flex-start; }
+  .loc-nav-head .btn { flex: none; }
+}

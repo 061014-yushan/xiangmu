@@ -4,6 +4,12 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>毛孩之家 · 宠物救助与领养平台</title>
+  <!-- 腾讯地图代理模式（默认场景，前端零 Key）：由 WorkBuddy 运行时替换占位符；SDK 按需加载 -->
+  <script>
+    window._TMapSecurityConfig = {
+      serviceHost: 'http://127.0.0.1:__WB_HTTP_PORT__/_TMapService/_wbt/__WB_TMAP_SECRET__'
+    }
+  </script>
   <script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
 </head>
 <body>

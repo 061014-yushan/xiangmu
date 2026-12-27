@@ -61,7 +61,8 @@
         <option value="observed">待救助</option><option value="rescuing">救助中</option>
         <option value="available">待领养</option><option value="adopted">已领养</option><option value="closed">已结案</option>
       </select>
-      <label>发现地点</label><input v-model="form.found_location" />
+      <LocationPicker v-model="form.found_location" v-model:latitude="form.latitude" v-model:longitude="form.longitude"
+        :title="form.name || '救助地点'" />
       <label>描述</label><input v-model="form.description" />
       <label>健康情况</label><input v-model="form.health_note" />
       <div class="form-row">
@@ -81,19 +82,21 @@ import { Animals } from '@/api'
 import StatusTag from '@/components/StatusTag.vue'
 import Pagination from '@/components/Pagination.vue'
 import EmptyState from '@/components/EmptyState.vue'
+import LocationPicker from '@/components/LocationPicker.vue'
 import { TOPIC_LIST, OTHER_TYPE_PRESETS, topicLabel, adoptionLabel, animalTypeText } from '@/utils/topics'
 const q = reactive({ page: 1, pageSize: 10 })
 const list = ref([]), total = ref(0), show = ref(false)
 const KNOWN_TYPES = ['cat', 'dog', 'other']
 const blank = () => ({ id: null, name: '', type: 'cat', type_other: '', topic: 'stray', adoption_type: 'stray', transfer_contact: '',
-  status: 'observed', found_location: '', description: '', health_note: '', vaccinated: 0, neutered: 0 })
+  status: 'observed', found_location: '', latitude: null, longitude: null, description: '', health_note: '', vaccinated: 0, neutered: 0 })
 const form = reactive(blank())
 async function load() { const d = (await Animals.list({ ...q, status: 'all' })).data; list.value = d.list; total.value = d.total }
 function open(a) {
   Object.assign(form, a ? { id: a.id, name: a.name,
     type: KNOWN_TYPES.includes(a.type) ? a.type : 'other', type_other: KNOWN_TYPES.includes(a.type) ? '' : (a.type || ''),
     topic: a.topic || 'stray', adoption_type: a.adoption_type || 'stray',
-    transfer_contact: a.transfer_contact || '', status: a.status, found_location: a.found_location || '', description: a.description || '',
+    transfer_contact: a.transfer_contact || '', status: a.status, found_location: a.found_location || '',
+    latitude: a.latitude ?? null, longitude: a.longitude ?? null, description: a.description || '',
     health_note: a.health_note || '', vaccinated: a.vaccinated, neutered: a.neutered }
     : blank())
   show.value = true

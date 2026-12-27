@@ -51,7 +51,8 @@
         <label>转让联系人 / 联系方式</label>
         <input v-model="f.transfer_contact" maxlength="80" placeholder="如：微信 xxx 或手机号 138xxxxxxxx（会公开展示，便于联系）" />
       </div>
-      <label>发现地点</label><input v-model="f.found_location" placeholder="如：幸福小区 3 号楼下" />
+      <LocationPicker v-model="f.found_location" v-model:latitude="f.latitude" v-model:longitude="f.longitude"
+        title="救助现场" placeholder="如：幸福小区 3 号楼下（可点右侧地图定位）" />
       <label>救助阶段（由机构复核）</label>
       <select v-model="f.status" :disabled="!canSetStatus">
         <option value="observed">待救助</option><option value="rescuing">救助中</option><option value="available">待领养</option>
@@ -85,11 +86,12 @@ import { useRouter } from 'vue-router'
 import { Animals, Rescue, Upload } from '@/api'
 import { useAuthStore } from '@/stores/auth'
 import { TOPIC_LIST, OTHER_TYPE_PRESETS } from '@/utils/topics'
+import LocationPicker from '@/components/LocationPicker.vue'
 import { toast } from '@/utils/toast'
 const router = useRouter()
 const auth = useAuthStore()
 const f = reactive({ action: '发现', animal_id: '', name: '', type: 'cat', type_other: '', topic: 'stray', adoption_type: 'stray', transfer_contact: '',
-  status: 'observed', found_location: '', description: '', image: '' })
+  status: 'observed', found_location: '', latitude: null, longitude: null, description: '', image: '' })
 const animals = ref([]), loading = ref(false), uploading = ref(false)
 const fileRef = ref(null)
 const canSetStatus = computed(() => ['volunteer', 'admin'].includes(auth.role) || auth.orgVerified)
@@ -133,8 +135,14 @@ function submit() {
   const type = f.type === 'other' ? f.type_other.trim().slice(0, 20) : f.type
   loading.value = true
   const payload = { action: f.action, description: f.description, image_path: f.image || null }
-  if (f.animal_id) payload.animal_id = f.animal_id
-  else Object.assign(payload, { name: f.name, type, status: f.status, found_location: f.found_location,
+  if (f.animal_id) {
+    payload.animal_id = f.animal_id
+    if (f.latitude != null && f.longitude != null) {
+      payload.latitude = f.latitude
+      payload.longitude = f.longitude
+    }
+  } else Object.assign(payload, { name: f.name, type, status: f.status, found_location: f.found_location,
+    latitude: f.latitude, longitude: f.longitude,
     topic: f.topic, adoption_type: f.adoption_type, transfer_contact: f.adoption_type === 'transfer' ? f.transfer_contact : null })
   Rescue.create(payload).then(() => {
     try { sessionStorage.removeItem(DRAFT_KEY) } catch { /* 忽略 */ }

@@ -1,6 +1,7 @@
 const router = require('express').Router()
 const db = require('../db')
 const { authRequired, roleRequired } = require('../auth')
+const { latitude, longitude } = require('../util')
 
 const TOPICS = ['stray', 'home', 'exotic']
 const ADOPTION_TYPES = ['stray', 'transfer']
@@ -20,7 +21,7 @@ router.get('/', (req, res) => {
   if (adoption_type && ADOPTION_TYPES.includes(adoption_type)) { where += ' AND adoption_type=?'; params.push(adoption_type) }
   if (keyword) { where += ' AND (name LIKE ? OR description LIKE ? OR found_location LIKE ?)'; const k = '%' + keyword + '%'; params.push(k, k, k) }
   const total = db.prepare(`SELECT COUNT(*) AS n FROM animals WHERE ${where}`).get(...params).n
-  const list = db.prepare(`SELECT id,name,type,status,found_location,found_at,description,health_note,vaccinated,neutered,cover_image,
+  const list = db.prepare(`SELECT id,name,type,status,found_location,latitude,longitude,found_at,description,health_note,vaccinated,neutered,cover_image,
       topic, adoption_type, transfer_contact,
       (SELECT COUNT(*) FROM adoption_applications a WHERE a.animal_id=animals.id AND a.status='pending') AS pending_count
       FROM animals WHERE ${where} ORDER BY id DESC LIMIT ? OFFSET ?`).all(...params, ps, (p - 1) * ps)
@@ -52,13 +53,13 @@ router.get('/:id', (req, res) => {
 
 // 新增档案（管理员）
 router.post('/', authRequired, roleRequired('admin'), (req, res) => {
-  const { name, type, status, found_location, found_at, description, health_note, vaccinated, neutered, cover_image,
+  const { name, type, status, found_location, latitude: lat, longitude: lng, found_at, description, health_note, vaccinated, neutered, cover_image,
           topic, adoption_type, transfer_contact } = req.body || {}
   if (!name || !type) return res.status(422).json({ code: 422, message: '名称和类型必填' })
   const tp = TOPICS.includes(topic) ? topic : 'stray'
   const at = ADOPTION_TYPES.includes(adoption_type) ? adoption_type : 'stray'
-  const info = db.prepare('INSERT INTO animals(name,type,status,found_location,found_at,description,health_note,vaccinated,neutered,cover_image,created_by,topic,adoption_type,transfer_contact) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
-    .run(name, type, status || 'observed', found_location || null, found_at || null, description || null, health_note || null, vaccinated ? 1 : 0, neutered ? 1 : 0, cover_image || null, req.user.id,
+  const info = db.prepare('INSERT INTO animals(name,type,status,found_location,latitude,longitude,found_at,description,health_note,vaccinated,neutered,cover_image,created_by,topic,adoption_type,transfer_contact) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+    .run(name, type, status || 'observed', found_location || null, latitude(lat), longitude(lng), found_at || null, description || null, health_note || null, vaccinated ? 1 : 0, neutered ? 1 : 0, cover_image || null, req.user.id,
       tp, at, at === 'transfer' ? (String(transfer_contact || '').trim().slice(0, 80) || null) : null)
   res.json({ code: 0, message: 'ok', data: db.prepare('SELECT * FROM animals WHERE id=?').get(info.lastInsertRowid) })
 })
@@ -74,8 +75,11 @@ router.put('/:id', authRequired, roleRequired('admin'), (req, res) => {
   const contact = at === 'transfer'
     ? (b.transfer_contact !== undefined ? String(b.transfer_contact || '').trim().slice(0, 80) || null : a.transfer_contact)
     : null
-  db.prepare('UPDATE animals SET name=?,type=?,status=?,found_location=?,found_at=?,description=?,health_note=?,vaccinated=?,neutered=?,cover_image=?,topic=?,adoption_type=?,transfer_contact=? WHERE id=?')
-    .run(b.name ?? a.name, b.type ?? a.type, b.status ?? a.status, b.found_location ?? a.found_location, b.found_at ?? a.found_at,
+  db.prepare('UPDATE animals SET name=?,type=?,status=?,found_location=?,latitude=?,longitude=?,found_at=?,description=?,health_note=?,vaccinated=?,neutered=?,cover_image=?,topic=?,adoption_type=?,transfer_contact=? WHERE id=?')
+    .run(b.name ?? a.name, b.type ?? a.type, b.status ?? a.status, b.found_location ?? a.found_location,
+      b.latitude !== undefined ? latitude(b.latitude) : a.latitude,
+      b.longitude !== undefined ? longitude(b.longitude) : a.longitude,
+      b.found_at ?? a.found_at,
       b.description ?? a.description, b.health_note ?? a.health_note, (b.vaccinated ?? a.vaccinated) ? 1 : 0, (b.neutered ?? a.neutered) ? 1 : 0, b.cover_image ?? a.cover_image,
       tp, at, contact, id)
   res.json({ code: 0, message: 'ok', data: db.prepare('SELECT * FROM animals WHERE id=?').get(id) })

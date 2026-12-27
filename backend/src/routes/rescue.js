@@ -1,6 +1,7 @@
 const router = require('express').Router()
 const db = require('../db')
 const { authRequired, roleRequired, verifiedRequired } = require('../auth')
+const { latitude, longitude } = require('../util')
 
 // 我的 / 全部救助记录
 // 居民也能登记救助，因此允许任何登录用户查看「自己登记的记录」；
@@ -42,13 +43,16 @@ router.post('/', authRequired, verifiedRequired('登记救助涉及动物生命�
       if (b.status && canSetStatus) db.prepare('UPDATE animals SET status=? WHERE id=?').run(b.status, animalId)
       // 补充记录带现场图时，若动物还没有封面则顺手补上，方便在列表里看到状况
       if (img) db.prepare('UPDATE animals SET cover_image=COALESCE(cover_image,?) WHERE id=?').run(img, animalId)
+      // 补充记录若带定位，更新档案坐标（方便后续直接导航到现场）
+      const lat = latitude(b.latitude), lng = longitude(b.longitude)
+      if (lat !== null && lng !== null) db.prepare('UPDATE animals SET latitude=?,longitude=? WHERE id=?').run(lat, lng, animalId)
     } else {
       if (!b.name || !b.type) throw new Error('NEED_NAME_TYPE')
       const tp = ['stray', 'home', 'exotic'].includes(b.topic) ? b.topic : 'stray'
       const at = ['stray', 'transfer'].includes(b.adoption_type) ? b.adoption_type : 'stray'
       const contact = at === 'transfer' ? (String(b.transfer_contact || '').trim().slice(0, 80) || null) : null
-      const info = db.prepare('INSERT INTO animals(name,type,status,found_location,found_at,description,cover_image,created_by,topic,adoption_type,transfer_contact) VALUES(?,?,?,?,?,?,?,?,?,?,?)')
-        .run(b.name, b.type, status, b.found_location || null, b.found_at || null, b.description || null, img, req.user.id, tp, at, contact)
+      const info = db.prepare('INSERT INTO animals(name,type,status,found_location,latitude,longitude,found_at,description,cover_image,created_by,topic,adoption_type,transfer_contact) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)')
+        .run(b.name, b.type, status, b.found_location || null, latitude(b.latitude), longitude(b.longitude), b.found_at || null, b.description || null, img, req.user.id, tp, at, contact)
       animalId = info.lastInsertRowid
     }
     const r = db.prepare('INSERT INTO rescue_records(animal_id,rescuer_id,action,description,image_path) VALUES(?,?,?,?,?)')
