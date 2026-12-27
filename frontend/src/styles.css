@@ -146,13 +146,14 @@ textarea { resize: vertical; min-height: 70px; }
 /* ---------- 动物卡片 ---------- */
 .animal-card { overflow: hidden; display: flex; flex-direction: column; transition: transform .15s, box-shadow .15s; }
 .animal-card:hover { transform: translateY(-3px); box-shadow: var(--shadow-hover); }
-.animal-card .cover { height: 160px; background: linear-gradient(135deg, #fff3ea, #ffe8d9); display: grid; place-items: center; font-size: 52px; }
-.animal-card .cover img { width: 100%; height: 100%; object-fit: cover; }
+.animal-card .cover { position: relative; height: 160px; flex: 0 0 160px; overflow: hidden; background: linear-gradient(135deg, #fff3ea, #ffe8d9); display: grid; place-items: center; font-size: 52px; }
+/* 用绝对定位铺满容器，避免竖图按原始比例把图片撑高、盖住下方文字 */
+.animal-card .cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center; display: block; }
 .animal-card .body { padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; flex: 1; }
 .animal-card .title { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .animal-card h3 { font-size: 16px; margin: 0; }
 .animal-card .loc { color: var(--muted); font-size: 13px; }
-.animal-card .desc { color: var(--muted); font-size: 13px; flex: 1; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.animal-card .desc { color: var(--muted); font-size: 13px; line-height: 1.55; flex: 1; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .animal-card .foot { display: flex; justify-content: space-between; align-items: center; margin-top: 4px; }
 
 /* ---------- 表格 ---------- */
