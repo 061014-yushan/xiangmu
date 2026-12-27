@@ -2,7 +2,7 @@
   <router-link :to="`/animals/${animal.id}`" class="card animal-card" style="display:flex;text-decoration:none;color:inherit">
     <div class="cover">
       <img v-if="animal.cover_image && imgOk" :src="animal.cover_image" :alt="animal.name" @error="imgOk = false" />
-      <span v-else>{{ animal.type === 'dog' ? '🐶' : animal.type === 'cat' ? '🐱' : (animal.topic === 'exotic' ? '🦎' : '🐾') }}</span>
+      <span v-else>{{ animalTypeEmoji(animal.type, animal.topic) }}</span>
     </div>
     <div class="body">
       <div class="title">
@@ -28,7 +28,7 @@
 <script setup>
 import { ref } from 'vue'
 import StatusTag from './StatusTag.vue'
-import { TOPICS, topicLabel, adoptionLabel, animalTypeText } from '@/utils/topics'
+import { TOPICS, topicLabel, adoptionLabel, animalTypeText, animalTypeEmoji } from '@/utils/topics'
 defineProps({ animal: { type: Object, required: true } })
 const imgOk = ref(true)
 </script>

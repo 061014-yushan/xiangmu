@@ -30,7 +30,14 @@
       <h3>{{ form.id ? '编辑动物' : '新增动物' }}</h3>
       <div class="form-row">
         <div><label>名称</label><input v-model="form.name" /></div>
-        <div><label>类型</label><select v-model="form.type"><option value="cat">猫</option><option value="dog">狗</option><option value="other">其他</option></select></div>
+        <div><label>类型</label><select v-model="form.type"><option value="cat">猫</option><option value="dog">狗</option><option value="other">其他（含异宠）</option></select></div>
+      </div>
+      <div v-if="form.type === 'other'">
+        <label>具体类型（请选择或填写）</label>
+        <input v-model="form.type_other" list="admin-type-list" maxlength="20" placeholder="如：兔子、鹦鹉、乌龟、仓鼠、守宫…" />
+        <datalist id="admin-type-list">
+          <option v-for="t in OTHER_TYPE_PRESETS" :key="t" :value="t"></option>
+        </datalist>
       </div>
       <div class="form-row">
         <div><label>救助专题</label>
@@ -74,22 +81,29 @@ import { Animals } from '@/api'
 import StatusTag from '@/components/StatusTag.vue'
 import Pagination from '@/components/Pagination.vue'
 import EmptyState from '@/components/EmptyState.vue'
-import { TOPIC_LIST, topicLabel, adoptionLabel, animalTypeText } from '@/utils/topics'
+import { TOPIC_LIST, OTHER_TYPE_PRESETS, topicLabel, adoptionLabel, animalTypeText } from '@/utils/topics'
 const q = reactive({ page: 1, pageSize: 10 })
 const list = ref([]), total = ref(0), show = ref(false)
-const blank = () => ({ id: null, name: '', type: 'cat', topic: 'stray', adoption_type: 'stray', transfer_contact: '',
+const KNOWN_TYPES = ['cat', 'dog', 'other']
+const blank = () => ({ id: null, name: '', type: 'cat', type_other: '', topic: 'stray', adoption_type: 'stray', transfer_contact: '',
   status: 'observed', found_location: '', description: '', health_note: '', vaccinated: 0, neutered: 0 })
 const form = reactive(blank())
 async function load() { const d = (await Animals.list({ ...q, status: 'all' })).data; list.value = d.list; total.value = d.total }
 function open(a) {
-  Object.assign(form, a ? { id: a.id, name: a.name, type: a.type, topic: a.topic || 'stray', adoption_type: a.adoption_type || 'stray',
+  Object.assign(form, a ? { id: a.id, name: a.name,
+    type: KNOWN_TYPES.includes(a.type) ? a.type : 'other', type_other: KNOWN_TYPES.includes(a.type) ? '' : (a.type || ''),
+    topic: a.topic || 'stray', adoption_type: a.adoption_type || 'stray',
     transfer_contact: a.transfer_contact || '', status: a.status, found_location: a.found_location || '', description: a.description || '',
     health_note: a.health_note || '', vaccinated: a.vaccinated, neutered: a.neutered }
     : blank())
   show.value = true
 }
 async function save() {
-  try { if (form.id) await Animals.update(form.id, form); else await Animals.create(form); show.value = false; load() }
+  if (form.type === 'other' && !String(form.type_other || '').trim()) { alert('请填写具体的动物类型，如兔子、鹦鹉、乌龟'); return }
+  const type = form.type === 'other' ? String(form.type_other).trim().slice(0, 20) : form.type
+  const { type_other, ...rest } = form
+  const payload = { ...rest, type }
+  try { if (form.id) await Animals.update(form.id, payload); else await Animals.create(payload); show.value = false; load() }
   catch (e) { alert(e.message) }
 }
 async function del(a) { if (!confirm(`确定删除「${a.name}」？`)) return; try { await Animals.remove(a.id); load() } catch (e) { alert(e.message) } }

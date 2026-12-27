@@ -455,7 +455,9 @@ async function handleAnimalList(ctx: Ctx) {
   if (q.status === 'all') { /* 管理端查看全部（含已结案） */ }
   else if (q.status) where.status = `eq.${q.status}`
   else where.status = 'neq.closed'
-  if (q.type) where.type = `eq.${q.type}`
+  // 「其他」筛选包含所有自定义异宠类型（type 字段存的是用户填写的具体类型）
+  if (q.type === 'other') where.type = 'not.in.(cat,dog)'
+  else if (q.type) where.type = `eq.${q.type}`
   if (q.topic && TOPICS.includes(q.topic)) where.topic = `eq.${q.topic}`
   if (q.adoption_type && ADOPTION_TYPES.includes(q.adoption_type)) where.adoption_type = `eq.${q.adoption_type}`
   if (q.keyword) {

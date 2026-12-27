@@ -1,7 +1,7 @@
 <template>
   <div v-if="a">
     <div class="detail-head">
-      <div class="cover"><img v-if="a.cover_image && imgOk" :src="a.cover_image" :alt="a.name" @error="imgOk = false" /><span v-else>{{ a.type === 'dog' ? '🐶' : a.type === 'cat' ? '🐱' : '🐾' }}</span></div>
+      <div class="cover"><img v-if="a.cover_image && imgOk" :src="a.cover_image" :alt="a.name" @error="imgOk = false" /><span v-else>{{ animalTypeEmoji(a.type, a.topic) }}</span></div>
       <div class="info">
         <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
           <h2 style="margin:0">{{ a.name }}</h2>
@@ -64,7 +64,7 @@ import { useAuthStore } from '@/stores/auth'
 import StatusTag from '@/components/StatusTag.vue'
 import Timeline from '@/components/Timeline.vue'
 import EmptyState from '@/components/EmptyState.vue'
-import { TOPICS, topicLabel, adoptionLabel, animalTypeText } from '@/utils/topics'
+import { TOPICS, topicLabel, adoptionLabel, animalTypeText, animalTypeEmoji } from '@/utils/topics'
 import { toast } from '@/utils/toast'
 const route = useRoute(), auth = useAuthStore()
 const a = ref(null), f = reactive({ reason: '', contact: '' })

@@ -42,4 +42,28 @@ export const ADOPTION_LIST = Object.values(ADOPTION_TYPES)
 
 export const topicLabel = (t) => TOPICS[t]?.label || '街角守望'
 export const adoptionLabel = (t) => ADOPTION_TYPES[t]?.label || '流浪领养'
-export const animalTypeText = (t) => (t === 'cat' ? '猫' : t === 'dog' ? '狗' : '其他')
+// 类型：cat / dog / other 为内置值；「其他」时允许把用户填写的具体类型（如 兔子、鹦鹉）直接存进 type
+export const animalTypeText = (t) => {
+  if (!t || t === 'other') return '其他'
+  if (t === 'cat') return '猫'
+  if (t === 'dog') return '狗'
+  return String(t)
+}
+// 常见「其他」类型，供输入时联想 / 快速选择
+export const OTHER_TYPE_PRESETS = ['兔子', '鹦鹉', '乌龟', '仓鼠', '龙猫', '荷兰猪', '守宫', '蜥蜴', '金鱼', '刺猬', '貂', '蛇']
+// 按类型取一个合适的 emoji（没有封面图时的占位）
+export const animalTypeEmoji = (t, topic) => {
+  if (t === 'cat') return '🐱'
+  if (t === 'dog') return '🐶'
+  const s = String(t || '')
+  if (/兔/.test(s)) return '🐰'
+  if (/(鸟|鹦鹉|雀|鸽|鸡|鸭|鹅)/.test(s)) return '🦜'
+  if (/(龟|鳖)/.test(s)) return '🐢'
+  if (/(仓鼠|鼠|龙猫|豚鼠|荷兰猪)/.test(s)) return '🐹'
+  if (/(守宫|蜥|蛇|壁虎|爬)/.test(s)) return '🦎'
+  if (/(鱼|虾|蟹|龟)/.test(s)) return '🐠'
+  if (/貂/.test(s)) return '🦦'
+  if (/刺猬/.test(s)) return '🦔'
+  if (topic === 'exotic') return '🦎'
+  return '🐾'
+}

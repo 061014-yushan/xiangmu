@@ -13,7 +13,9 @@ router.get('/', (req, res) => {
   if (status === 'all') { /* 管理端查看全部（含已结案） */ }
   else if (status) { where += ' AND status=?'; params.push(status) }
   else { where += " AND status<>'closed'" }
-  if (type) { where += ' AND type=?'; params.push(type) }
+  // 「其他」筛选包含所有自定义异宠类型（type 字段存的是用户填写的具体类型）
+  if (type === 'other') where += " AND type NOT IN ('cat','dog')"
+  else if (type) { where += ' AND type=?'; params.push(type) }
   if (topic && TOPICS.includes(topic)) { where += ' AND topic=?'; params.push(topic) }
   if (adoption_type && ADOPTION_TYPES.includes(adoption_type)) { where += ' AND adoption_type=?'; params.push(adoption_type) }
   if (keyword) { where += ' AND (name LIKE ? OR description LIKE ? OR found_location LIKE ?)'; const k = '%' + keyword + '%'; params.push(k, k, k) }

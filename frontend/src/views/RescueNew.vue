@@ -12,7 +12,7 @@
     </div>
   </div>
 
-  <div v-else class="card" style="max-width:640px;padding:22px">
+  <div v-else class="card rescue-card">
     <h2>救助登记</h2>
     <p class="muted small">可为一只新的宠物建档并记录首次救助（街角守望 / 宠爱接力 / 异宠守护），或对已有动物补充一条救助记录。</p>
     <label>救助动作</label>
@@ -27,6 +27,14 @@
     <div v-if="!f.animal_id" class="form-row">
       <div><label>名称</label><input v-model="f.name" placeholder="如：橘猫-002" /></div>
       <div><label>类型</label><select v-model="f.type"><option value="cat">猫</option><option value="dog">狗</option><option value="other">其他（含异宠）</option></select></div>
+    </div>
+    <div v-if="!f.animal_id && f.type === 'other'">
+      <label>具体类型（请选择或填写）</label>
+      <input v-model="f.type_other" list="rescue-type-list" maxlength="20" placeholder="如：兔子、鹦鹉、乌龟、仓鼠、守宫…" />
+      <datalist id="rescue-type-list">
+        <option v-for="t in OTHER_TYPE_PRESETS" :key="t" :value="t"></option>
+      </datalist>
+      <p class="field-hint">选择「其他（含异宠）」时，请写明具体是什么动物，方便救助机构按对应流程照料与审核。</p>
     </div>
     <div v-if="!f.animal_id">
       <label>救助专题</label>
@@ -75,11 +83,11 @@ import { ref, reactive, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { Animals, Rescue, Upload } from '@/api'
 import { useAuthStore } from '@/stores/auth'
-import { TOPIC_LIST } from '@/utils/topics'
+import { TOPIC_LIST, OTHER_TYPE_PRESETS } from '@/utils/topics'
 import { toast } from '@/utils/toast'
 const router = useRouter()
 const auth = useAuthStore()
-const f = reactive({ action: '发现', animal_id: '', name: '', type: 'cat', topic: 'stray', adoption_type: 'stray', transfer_contact: '',
+const f = reactive({ action: '发现', animal_id: '', name: '', type: 'cat', type_other: '', topic: 'stray', adoption_type: 'stray', transfer_contact: '',
   status: 'observed', found_location: '', description: '', image: '' })
 const animals = ref([]), loading = ref(false), uploading = ref(false)
 const fileRef = ref(null)
@@ -98,11 +106,17 @@ async function uploadFile(file) {
   uploading.value = false
 }
 function submit() {
-  if (!f.animal_id && (!f.name || !f.type)) return toast('请填写动物名称和类型')
+  if (!f.animal_id) {
+    if (!f.name) return toast('请填写动物名称')
+    if (!f.type) return toast('请选择动物类型')
+    if (f.type === 'other' && !f.type_other.trim()) return toast('请填写具体的动物类型，如兔子、鹦鹉、乌龟')
+  }
+  // 「其他」时把用户填写的具体类型直接存入 type（如 兔子 / 鹦鹉），便于展示与筛选
+  const type = f.type === 'other' ? f.type_other.trim().slice(0, 20) : f.type
   loading.value = true
   const payload = { action: f.action, description: f.description, image_path: f.image || null }
   if (f.animal_id) payload.animal_id = f.animal_id
-  else Object.assign(payload, { name: f.name, type: f.type, status: f.status, found_location: f.found_location,
+  else Object.assign(payload, { name: f.name, type, status: f.status, found_location: f.found_location,
     topic: f.topic, adoption_type: f.adoption_type, transfer_contact: f.adoption_type === 'transfer' ? f.transfer_contact : null })
   Rescue.create(payload).then(() => {
     toast('登记成功', 'ok')

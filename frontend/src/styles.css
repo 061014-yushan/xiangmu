@@ -1309,3 +1309,9 @@ textarea { resize: vertical; min-height: 70px; }
 .userbox-me { display: inline-flex; align-items: center; gap: 8px; color: inherit; }
 .userbox-me:hover { text-decoration: none; }
 .userbox-me:hover .uname { color: var(--brand-dark); }
+
+/* 救助登记：表单卡片在页面中水平居中 */
+.rescue-card { width: 100%; max-width: 640px; margin: 0 auto; padding: 22px; }
+@media (max-width: 640px) {
+  .rescue-card { padding: 18px 16px; }
+}
