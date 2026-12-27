@@ -35,3 +35,8 @@ create index if not exists idx_messages_receiver_unread on public.messages(recei
 --    避免匿名 key 直接通过 PostgREST 读取别人的私信。
 alter table public.follows enable row level security;
 alter table public.messages enable row level security;
+
+-- 4. 授权 Edge Function 使用的 service_role 读写（RLS 开启后仍需显式 GRANT）
+grant all on public.follows to service_role;
+grant all on public.messages to service_role;
+grant usage, select on all sequences in schema public to service_role;
