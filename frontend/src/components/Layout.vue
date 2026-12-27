@@ -8,8 +8,8 @@
         </router-link>
         <!-- 首页 / 社区 / 消息 / 守护驿站在底部栏目已有入口，顶部不再重复 -->
         <nav class="nav">
-          <router-link to="/videos" :class="{ active: navOn('/videos') }">守护课堂</router-link>
           <router-link to="/activities" :class="{ active: navOn('/activities') }">爱心活动</router-link>
+          <router-link to="/videos" :class="{ active: navOn('/videos') }">守护课堂</router-link>
           <router-link v-if="auth.isLoggedIn" to="/my/applications" :class="{ active: navOn('/my/applications') }">我的申请</router-link>
           <router-link v-if="auth.isLoggedIn" to="/rescues/new" :class="{ active: navOn('/rescues/new') }">救助登记</router-link>
           <router-link v-if="auth.isLoggedIn" to="/rescues" :class="{ active: navOn('/rescues') }">我的救助</router-link>
