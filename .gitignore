@@ -8,6 +8,7 @@ frontend/dist/
 
 # 环境与密钥
 .env
+.env.local
 backend/.env
 backend/.env.local
 
