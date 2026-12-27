@@ -9,10 +9,6 @@
         <!-- 首页 / 社区 / 消息 / 守护驿站在底部栏目已有入口，顶部不再重复 -->
         <nav class="nav">
           <div class="nav-row">
-            <!-- 手机端顶部补回三大主入口（桌面端隐藏，避免与底部栏目重复） -->
-            <router-link to="/" class="nav-mobile-only" :class="{ active: navOn('/') }">首页</router-link>
-            <router-link to="/community" class="nav-mobile-only" :class="{ active: navOn('/community') }">社区</router-link>
-            <router-link to="/topics" class="nav-mobile-only" :class="{ active: navOn('/topics') }">守护驿站</router-link>
             <router-link to="/activities" :class="{ active: navOn('/activities') }">爱心活动</router-link>
             <router-link to="/videos" :class="{ active: navOn('/videos') }">守护课堂</router-link>
             <template v-if="auth.role === 'volunteer'">

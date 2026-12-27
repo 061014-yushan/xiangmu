@@ -1352,7 +1352,7 @@ textarea { resize: vertical; min-height: 70px; }
 .nav-row { display: contents; }
 @media (max-width: 900px) {
   .nav {
-    flex-direction: column; align-items: stretch; flex-wrap: nowrap;
+    flex-direction: column-reverse; align-items: stretch; flex-wrap: nowrap;
     overflow: visible; -webkit-mask-image: none; mask-image: none; gap: 4px;
   }
   .nav-row {
