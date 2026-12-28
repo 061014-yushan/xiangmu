@@ -585,6 +585,20 @@ textarea { resize: vertical; min-height: 70px; }
 .prof-stats > div { display: flex; flex-direction: column; align-items: center; }
 .prof-stats b { font-size: 21px; color: var(--brand-dark); }
 .prof-stats span { font-size: 12px; color: var(--muted); }
+/* 「我的」页面：我的登记与申请快捷入口 */
+.prof-quick { margin-top: 14px; padding: 16px 18px; }
+.prof-quick-title { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; font-size: 14px; font-weight: 700; color: var(--text); margin-bottom: 12px; }
+.prof-quick-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.prof-quick-item {
+  display: flex; flex-direction: column; align-items: center; text-align: center; gap: 3px;
+  padding: 14px 8px; border: 1px solid var(--line); border-radius: 12px;
+  background: #fffaf6; color: var(--text); text-decoration: none;
+  transition: border-color .15s, transform .15s, box-shadow .15s;
+}
+.prof-quick-item:hover { border-color: var(--brand); transform: translateY(-1px); box-shadow: 0 4px 12px rgba(255,106,61,.12); }
+.prof-quick-item .pq-ico { font-size: 22px; line-height: 1.2; }
+.prof-quick-item b { font-size: 14px; }
+.prof-quick-item small { font-size: 11px; color: var(--muted); }
 .prof-tabs { margin-top: 16px; }
 .prof-bar { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-bottom: 14px; }
 .prof-list { display: flex; flex-direction: column; gap: 12px; }
@@ -611,6 +625,10 @@ textarea { resize: vertical; min-height: 70px; }
   .prof-stats { width: 100%; justify-content: space-around; }
   .prof-post { flex-direction: column; }
   .prof-post-img { width: 100%; height: 180px; }
+  .prof-quick { padding: 14px 12px; }
+  .prof-quick-grid { gap: 8px; }
+  .prof-quick-item { padding: 12px 4px; }
+  .prof-quick-item small { font-size: 10px; }
 }
 
 /* ---------- 活动封面轮播（2 秒停留 / 左滑 / 无缝循环） ---------- */

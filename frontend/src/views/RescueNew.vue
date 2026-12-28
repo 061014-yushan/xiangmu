@@ -145,8 +145,8 @@ function submit() {
   Rescue.create(payload).then(() => {
     try { sessionStorage.removeItem(DRAFT_KEY) } catch { /* 忽略 */ }
     toast('登记成功', 'ok')
-    // 居民角色的工作台是首页；志愿者/管理员进入"我的救助"
-    router.push(['volunteer', 'admin'].includes(auth.role) ? '/rescues' : '/')
+    // 登记成功后直接进入「我的救助」，让用户立刻看到自己刚登记的帖子/记录
+    router.push('/rescues')
   })
     .catch(() => { /* toast 统一提示 */ }).finally(() => loading.value = false)
 }

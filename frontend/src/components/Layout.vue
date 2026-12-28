@@ -23,12 +23,6 @@
               <router-link to="/admin/org-certs" :class="{ active: navOn('/admin/org-certs') }">机构认证审核</router-link>
             </template>
           </div>
-          <!-- 登录与否都显示，且均可直接打开对应页面 -->
-          <div class="nav-row nav-user">
-            <router-link to="/my/applications" :class="{ active: navOn('/my/applications') }">我的申请</router-link>
-            <router-link to="/rescues/new" :class="{ active: navOn('/rescues/new') }">救助登记</router-link>
-            <router-link to="/rescues" :class="{ active: navOn('/rescues') }">我的救助</router-link>
-          </div>
         </nav>
         <div class="userbox">
           <template v-if="auth.isLoggedIn">

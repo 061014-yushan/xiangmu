@@ -34,6 +34,22 @@
       </div>
     </div>
 
+    <!-- 我的登记与申请（仅本人可见：从顶部收拢到「我的」） -->
+    <div v-if="isMe" class="card prof-quick">
+      <div class="prof-quick-title">我的登记与申请 <span class="muted small">退出后重新登录，仍可在这里查看自己的记录</span></div>
+      <div class="prof-quick-grid">
+        <router-link to="/my/applications" class="prof-quick-item">
+          <span class="pq-ico">🧾</span><b>我的申请</b><small>我提交的领养申请</small>
+        </router-link>
+        <router-link to="/rescues/new" class="prof-quick-item">
+          <span class="pq-ico">📝</span><b>救助登记</b><small>登记毛孩 / 领养</small>
+        </router-link>
+        <router-link to="/rescues" class="prof-quick-item">
+          <span class="pq-ico">🐾</span><b>我的救助</b><small>我登记过的救助记录</small>
+        </router-link>
+      </div>
+    </div>
+
     <!-- 企业 / 机构认证（仅本人可见） -->
     <div v-if="isMe" class="card org-card">
       <div class="org-ico">🏥</div>

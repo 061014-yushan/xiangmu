@@ -45,7 +45,7 @@
         <input v-model="f.contact" placeholder="手机号" />
         <div style="margin-top:14px"><button class="btn" :disabled="loading">{{ a.adoption_type === 'transfer' ? '提交领养意向' : '提交申请' }}</button></div>
       </form>
-      <div v-else class="alert info">申请已提交，请等待管理员审核。可在「我的申请」查看进度。</div>
+      <div v-else class="alert info">申请已提交，请等待管理员审核。<router-link to="/my/applications">点此查看「我的申请」进度 →</router-link></div>
     </div>
     <div v-else-if="a.pendingCount > 0" class="alert warn" style="margin-top:16px">该动物有 {{ a.pendingCount }} 位居民正在申请领养。</div>
 
