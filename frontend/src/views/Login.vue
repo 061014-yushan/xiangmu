@@ -6,7 +6,7 @@
     <p v-if="route.query.redirect" class="login-need">🔒 请先登录后再继续操作，登录成功后会自动返回</p>
     <form @submit.prevent="onLogin">
       <label>用户名</label><input v-model="f.username" autocomplete="username" placeholder="请输入用户名" />
-      <label>密码</label><input v-model="f.password" type="password" autocomplete="current-password" placeholder="请输入密码" />
+      <label>密码</label><PasswordField v-model="f.password" autocomplete="current-password" placeholder="请输入密码" />
       <button class="btn" type="submit" :disabled="loading">{{ loading ? '登录中...' : '登 录' }}</button>
     </form>
     <p class="switch">还没有账号？<router-link to="/register">去注册</router-link></p>
@@ -17,6 +17,7 @@
 import { reactive, ref } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import PasswordField from '@/components/PasswordField.vue'
 const router = useRouter(), route = useRoute(), auth = useAuthStore()
 const f = reactive({ username: '', password: '' })
 const loading = ref(false)

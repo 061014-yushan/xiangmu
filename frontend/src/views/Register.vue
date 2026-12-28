@@ -11,7 +11,7 @@
         <option value="user">居民 / 领养人</option>
         <option value="volunteer">志愿者</option>
       </select>
-      <label>密码</label><input v-model="f.password" type="password" placeholder="至少 6 位" />
+      <label>密码</label><PasswordField v-model="f.password" autocomplete="new-password" placeholder="至少 6 位" />
       <div class="reg-verify">
         <p class="reg-verify-tip">🛡️ 已实名认证过？填写真实姓名 + 身份证号，系统会自动同步实名状态，<b>无需再认证一次</b>；未实名的用户填写后也可直接完成认证。留空则注册后再去实名。</p>
         <label>真实姓名（选填）</label><input v-model.trim="f.realName" maxlength="30" placeholder="与身份证一致的姓名" />
@@ -29,6 +29,7 @@ import { reactive, ref } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { toast } from '@/utils/toast'
+import PasswordField from '@/components/PasswordField.vue'
 const router = useRouter(), route = useRoute(), auth = useAuthStore()
 const f = reactive({ username: '', name: '', phone: '', role: 'user', password: '', realName: '', idCard: '' })
 const loading = ref(false)
