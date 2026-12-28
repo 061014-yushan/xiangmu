@@ -55,9 +55,8 @@
         title="救助现场" placeholder="如：幸福小区 3 号楼下（可点右侧地图定位）" />
       <label>救助阶段（由机构复核）</label>
       <select v-model="f.status" :disabled="!canSetStatus">
-        <option value="observed">待救助</option><option value="rescuing">救助中</option><option value="available">待领养</option>
+        <option value="observed">{{ canSetStatus ? '待救助' : '待救助 · 居民登记默认，后续由机构核实调整' }}</option><option value="rescuing">救助中</option><option value="available">待领养</option>
       </select>
-      <p v-if="!canSetStatus" class="field-hint">普通居民登记统一从「待救助」开始，后续阶段由救助机构 / 志愿者核实后调整。</p>
     </div>
     <label>现场状况（客观描述）</label>
     <textarea v-model="f.description" placeholder="只写看到的现场情况：毛色、精神状态、有无外伤、所处环境、已做过的处理；不自行判断病因或健康结论，由救助机构核实…"></textarea>

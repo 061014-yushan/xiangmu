@@ -1324,6 +1324,7 @@ textarea { resize: vertical; min-height: 70px; }
 
 /* 救助登记：表单卡片在页面中水平居中 */
 .rescue-card { width: 100%; max-width: 640px; margin: 0 auto; padding: 22px; }
+.rescue-card select:disabled { color: var(--muted); opacity: 1; background: #fafafa; }
 @media (max-width: 640px) {
   .rescue-card { padding: 18px 16px; }
 }
