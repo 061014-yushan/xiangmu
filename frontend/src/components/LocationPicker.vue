@@ -81,16 +81,16 @@ function closePicker() {
 }
 onBeforeUnmount(closePicker)
 
-async function openPicker() {
+async function openPicker(silent = false) {
   TMapApi = await loadTMap()
   if (!TMapApi) {
     // 无内嵌地图权限时，直接调起合规的腾讯地图查看/导航，用户可复制地址回填
     if (hasCoords(props.latitude, props.longitude)) {
       window.open(markerUri({ lat: props.latitude, lng: props.longitude, name: props.title }), '_blank', 'noopener')
-      toast('已打开腾讯地图定位页面，确认地点后可把地址填到输入框')
+      if (!silent) toast('已打开腾讯地图定位页面，确认地点后可把地址填到输入框')
     } else {
       window.open('https://map.qq.com/', '_blank', 'noopener')
-      toast('已打开腾讯地图，选好地点后把地址填到输入框；也可用「📍 当前位置」直接定位')
+      if (!silent) toast('已打开腾讯地图，选好地点后把地址填到输入框；也可用「📍 当前位置」直接定位')
     }
     return
   }
@@ -157,8 +157,22 @@ function confirmPick() {
   closePicker()
   toast('已定位发现地点，可提交登记', 'ok')
 }
-function locateMe() {
-  if (!navigator.geolocation) return toast('当前浏览器不支持定位，请改用地图选点')
+function locateFail(msg) {
+  locating.value = false
+  toast(msg)
+  openPicker(true)
+}
+async function locateMe() {
+  if (!navigator.geolocation) return locateFail('当前浏览器不支持定位，已为你打开地图选点')
+  // 非 https / localhost 环境下浏览器会直接禁止定位
+  if (!window.isSecureContext) return locateFail('当前网址不是安全连接，浏览器禁止定位，已打开地图选点')
+  // 已被拒绝时无需等待超时，直接给出授权路径并降级到地图选点
+  try {
+    const perm = await navigator.permissions?.query({ name: 'geolocation' })
+    if (perm?.state === 'denied') {
+      return locateFail('定位权限被拒绝：请点地址栏左侧图标 → 位置信息 → 允许，或直接在地图上点选')
+    }
+  } catch { /* 部分浏览器不支持 Permissions API，继续尝试定位 */ }
   locating.value = true
   navigator.geolocation.getCurrentPosition(async (pos) => {
     locating.value = false
@@ -177,9 +191,15 @@ function locateMe() {
       } catch { /* 逆解析失败则提示手动补地址 */ }
     }
     toast('已获取当前位置坐标，请补充详细地址', 'ok')
-  }, () => {
-    locating.value = false
-    toast('定位失败，请检查定位权限或改用地图选点')
-  }, { enableHighAccuracy: true, timeout: 10000 })
+  }, (err) => {
+    const msg = err?.code === 1
+      ? '定位权限被拒绝：请点地址栏左侧图标 → 位置信息 → 允许，或直接在地图上点选'
+      : err?.code === 2
+        ? '系统定位服务不可用，已打开地图选点'
+        : err?.code === 3
+          ? '定位超时，已打开地图选点'
+          : '定位失败，已打开地图选点'
+    locateFail(msg)
+  }, { enableHighAccuracy: false, timeout: 12000, maximumAge: 60000 })
 }
 </script>
