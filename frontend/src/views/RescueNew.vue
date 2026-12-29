@@ -38,10 +38,11 @@
       <p class="field-hint">选择「其他（含异宠）」时，请写明具体是什么动物，方便救助机构按对应流程照料与审核。</p>
     </div>
     <div v-if="!f.animal_id">
-      <label>救助专题</label>
-      <select v-model="f.topic">
-        <option v-for="t in TOPIC_LIST" :key="t.key" :value="t.key">{{ t.ico }} {{ t.label }}（{{ t.examples }}）</option>
-      </select>
+      <div class="rescue-topic-row">
+        <span class="rescue-topic-label">所属专题</span>
+        <span class="chip topic" :class="f.topic">{{ TOPICS[f.topic].ico }} {{ TOPICS[f.topic].label }}</span>
+        <span class="muted small">按你进入的专题自动归类，无需选择</span>
+      </div>
       <label>领养方式</label>
       <select v-model="f.adoption_type">
         <option value="stray">流浪领养（救助后开放领养，在线提交申请）</option>
@@ -80,15 +81,17 @@
 </template>
 <script setup>
 import { ref, reactive, computed, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRouter, useRoute } from 'vue-router'
 import { Animals, Rescue, Upload } from '@/api'
 import { useAuthStore } from '@/stores/auth'
-import { TOPIC_LIST, OTHER_TYPE_PRESETS } from '@/utils/topics'
+import { TOPICS, TOPIC_LIST, OTHER_TYPE_PRESETS } from '@/utils/topics'
 import LocationPicker from '@/components/LocationPicker.vue'
 import { toast } from '@/utils/toast'
 const router = useRouter()
+const route = useRoute()
+const queryTopic = () => (TOPIC_LIST.some((t) => t.key === route.query.topic) ? String(route.query.topic) : 'stray')
 const auth = useAuthStore()
-const f = reactive({ action: '发现', animal_id: '', name: '', type: 'cat', type_other: '', topic: 'stray', adoption_type: 'stray', transfer_contact: '',
+const f = reactive({ action: '发现', animal_id: '', name: '', type: 'cat', type_other: '', topic: queryTopic(), adoption_type: 'stray', transfer_contact: '',
   status: 'observed', found_location: '', latitude: null, longitude: null, description: '', image: '' })
 const animals = ref([]), loading = ref(false), uploading = ref(false)
 const fileRef = ref(null)
@@ -152,6 +155,8 @@ function submit() {
 }
 onMounted(async () => {
   restoreDraft()
+  // 专题以本次进入的入口为准（在哪个专题登记就归到哪个专题）
+  f.topic = queryTopic()
   if (auth.isLoggedIn && !auth.verified) return
   const d = (await Animals.list({ pageSize: 100 })).data
   animals.value = d.list

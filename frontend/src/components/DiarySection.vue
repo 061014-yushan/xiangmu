@@ -94,7 +94,7 @@
           </div>
           <label>所属专题 *</label>
           <select v-model="form.topic">
-            <option v-for="t in TOPIC_LIST" :key="t.key" :value="t.key">{{ t.ico }} {{ t.label }}（{{ t.examples }}）</option>
+            <option v-for="t in TOPIC_LIST" :key="t.key" :value="t.key">{{ t.ico }} {{ t.label }}</option>
           </select>
           <label>关联毛孩（选填）</label>
           <select v-model="form.animal_id" @change="onPickAnimal">

@@ -6,7 +6,7 @@
         <p>按专题查看毛孩档案，或浏览救助日记。</p>
       </div>
       <div class="topics-hero-acts">
-        <router-link to="/rescues/new" class="btn">＋ 救助登记</router-link>
+        <router-link :to="topic ? '/rescues/new?topic=' + topic : '/rescues/new'" class="btn">＋ 救助登记</router-link>
         <router-link to="/rescues" class="btn ghost">我的救助</router-link>
       </div>
     </div>
@@ -36,10 +36,10 @@
 
     <!-- 三个守护专题：街角守望 / 宠爱接力 / 异宠守护 -->
     <div class="topic-grid">
-      <button v-for="t in TOPIC_LIST" :key="t.key" type="button"
+      <div v-for="t in TOPIC_LIST" :key="t.key" role="button" tabindex="0"
               class="topic-card" :class="[t.cls, { on: topic === t.key, 'has-img': topicImages(t).length }]"
               :title="topic === t.key ? '点击取消专题筛选' : `只看「${t.label}」`"
-              @click="setTopic(t.key)">
+              @click="setTopic(t.key)" @keydown.enter.prevent="setTopic(t.key)" @keydown.space.prevent="setTopic(t.key)">
         <template v-if="topicImages(t).length">
           <TopicBackdrop :images="topicImages(t)" img-class="topic-card-bg" :alt="t.label" :pos="t.pos" />
           <span class="topic-card-shade"></span>
@@ -49,9 +49,10 @@
           <b>{{ t.label }}</b>
           <em>{{ t.examples }}</em>
           <span>{{ t.desc }}</span>
+          <router-link :to="'/rescues/new?topic=' + t.key" class="topic-reg" @click.stop>＋ 登记救助</router-link>
         </span>
         <span class="topic-n">{{ counts[t.key] || 0 }} 只</span>
-      </button>
+      </div>
     </div>
 
     <!-- 主分栏：毛孩档案 / 救助日记 -->
