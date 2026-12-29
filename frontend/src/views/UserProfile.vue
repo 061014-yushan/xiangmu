@@ -3,7 +3,7 @@
     <!-- 用户信息卡（抖音式布局：背景图 → 头像+昵称 → 数据行 → 按钮行 → 简介） -->
     <div class="card prof-head">
       <!-- 主页背景图：用户可自行更换，未设置时使用系统默认统一背景 -->
-      <div class="prof-cover">
+      <div class="prof-cover" :class="{ 'has-custom': !!d.user.cover }">
         <img v-if="d.user.cover" :src="assetUrl(d.user.cover)" class="prof-cover-img" alt="主页背景" />
         <img v-else :src="defaultCover" class="prof-cover-img" alt="默认主页背景" />
         <div v-if="isMe" class="prof-cover-acts">

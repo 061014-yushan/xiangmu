@@ -602,16 +602,17 @@ textarea { resize: vertical; min-height: 70px; }
 
 /* ---------- 用户个人主页 ---------- */
 /* 个人主页头部：抖音式布局（头像+昵称 → 数据行 → 按钮行 → 简介） */
-.prof-head { display: flex; flex-direction: column; align-items: stretch; gap: 0; padding: 0; overflow: hidden; }
-.prof-cover { position: relative; height: 190px; background: #ffe3c8; overflow: hidden; }
+.prof-head { position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 0; padding: 0; overflow: hidden; }
+.prof-cover { position: absolute; inset: 0; z-index: 0; background: #ffe3c8; overflow: hidden; }
 .prof-cover-img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.prof-cover-acts { position: absolute; right: 14px; bottom: 14px; display: flex; gap: 8px; z-index: 2; }
+.prof-cover.has-custom::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(180deg, rgba(255,255,255,.22) 0%, rgba(255,255,255,.66) 40%, rgba(255,255,255,.86) 100%); }
+.prof-cover-acts { position: absolute; top: 14px; right: 14px; display: flex; gap: 8px; z-index: 3; }
 .prof-cover-btn { border: 1px solid rgba(255,255,255,.4); background: rgba(43,29,20,.5); color: #fff; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); border-radius: 999px; padding: 6px 14px; font-size: 12.5px; font-family: inherit; line-height: 1.4; cursor: pointer; transition: background .15s; }
 .prof-cover-btn:hover { background: rgba(43,29,20,.7); }
 .prof-cover-btn:disabled { opacity: .7; cursor: default; }
 .prof-cover-btn.ghost { background: rgba(255,255,255,.88); color: #5a3a26; border-color: transparent; }
 .prof-cover-btn.ghost:hover { background: #fff; }
-.prof-body { display: flex; flex-direction: column; align-items: stretch; gap: 16px; padding: 20px 24px 24px; }
+.prof-body { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: stretch; gap: 16px; padding: 26px 24px 26px; }
 .prof-top { display: flex; align-items: center; justify-content: flex-start; gap: 18px; }
 .prof-avatar { width: 88px; height: 88px; border-radius: 50%; background: var(--brand-grad); color: #fff; display: grid; place-items: center; font-size: 36px; font-weight: 800; flex: none; box-shadow: 0 5px 16px rgba(120,60,35,.12); }
 .prof-info { flex: 1; min-width: 0; }
@@ -690,8 +691,7 @@ textarea { resize: vertical; min-height: 70px; }
   .act-article-body { padding: 18px 16px; }
   .act-title { font-size: 21px; }
   .prof-head { padding: 0; gap: 0; }
-  .prof-cover { height: 148px; }
-  .prof-cover-acts { right: 10px; bottom: 10px; }
+  .prof-cover-acts { top: 10px; right: 10px; }
   .prof-cover-btn { padding: 5px 11px; font-size: 12px; }
   .prof-body { padding: 16px 14px 18px; gap: 14px; }
   .prof-top { gap: 12px; justify-content: flex-start; }
