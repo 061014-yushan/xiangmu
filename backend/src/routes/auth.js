@@ -55,15 +55,17 @@ router.post('/login', (req, res) => {
   if (u.disabled) return res.status(403).json({ code: 403, message: '账号已被禁用' })
   const pub = { id: u.id, username: u.username, name: u.name, role: u.role, verified: !!u.verified,
                 org_verified: !!u.org_verified, org_name: u.org_name || null,
-                avatar: u.avatar || null, bio: u.bio || null }
+                avatar: u.avatar || null, bio: u.bio || null,
+                followers_public: u.followers_public !== 0 }
   res.json({ code: 0, message: 'ok', data: { token: sign(pub), user: pub } })
 })
 
 router.get('/me', authRequired, (req, res) => {
-  const u = db.prepare('SELECT id,username,name,avatar,bio,role,phone,verified,verified_at,org_verified,org_name FROM users WHERE id=?').get(req.user.id)
+  const u = db.prepare('SELECT id,username,name,avatar,bio,followers_public,role,phone,verified,verified_at,org_verified,org_name FROM users WHERE id=?').get(req.user.id)
   if (!u) return res.status(401).json({ code: 401, message: '用户不存在' })
   u.verified = !!u.verified
   u.org_verified = !!u.org_verified
+  u.followers_public = u.followers_public !== 0
   res.json({ code: 0, message: 'ok', data: u })
 })
 

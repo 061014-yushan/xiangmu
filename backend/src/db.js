@@ -54,7 +54,8 @@ for (const [col, def] of [
   ['org_verified', 'INTEGER NOT NULL DEFAULT 0'],
   ['org_name', 'TEXT'],
   ['avatar', 'TEXT'],
-  ['bio', 'TEXT']
+  ['bio', 'TEXT'],
+  ['followers_public', 'INTEGER NOT NULL DEFAULT 1']
 ]) {
   if (!userCols.includes(col)) raw.exec(`ALTER TABLE users ADD COLUMN ${col} ${def}`)
 }

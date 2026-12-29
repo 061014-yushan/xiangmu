@@ -3,7 +3,7 @@ const db = require('../db')
 const { authRequired, authOptional, roleRequired } = require('../auth')
 const { relationOf, followCounts } = require('../social')
 
-// 本人编辑主页资料：昵称 / 个性签名 / 头像
+// 本人编辑主页资料：昵称 / 个性签名 / 头像 / 隐私设置
 router.patch('/me/profile', authRequired, (req, res) => {
   const b = req.body || {}
   const sets = [], params = []
@@ -25,19 +25,24 @@ router.patch('/me/profile', authRequired, (req, res) => {
       sets.push('avatar=?'); params.push('/uploads/' + m[1])
     }
   }
+  if (b.followers_public !== undefined) {
+    if (![true, false, 0, 1].includes(b.followers_public)) return res.status(422).json({ code: 422, message: '关注者公开设置不正确' })
+    sets.push('followers_public=?'); params.push(b.followers_public ? 1 : 0)
+  }
   if (sets.length) db.prepare(`UPDATE users SET ${sets.join(',')} WHERE id=?`).run(...params, req.user.id)
-  const u = db.prepare('SELECT id,username,name,avatar,bio,role,verified,org_verified,org_name FROM users WHERE id=?').get(req.user.id)
-  u.verified = !!u.verified; u.org_verified = !!u.org_verified
+  const u = db.prepare('SELECT id,username,name,avatar,bio,followers_public,role,verified,org_verified,org_name FROM users WHERE id=?').get(req.user.id)
+  u.verified = !!u.verified; u.org_verified = !!u.org_verified; u.followers_public = u.followers_public !== 0
   res.json({ code: 0, message: 'ok', data: u })
 })
 
 // 个人主页（公开）：展示该用户发布的社区动态 + 毛孩日记，不暴露手机号/身份证
 // 带登录 token 时额外返回「我是否关注了 TA / TA 是否关注了我 / 还能发几条私信」
 router.get('/:id/profile', authOptional, (req, res) => {
-  const u = db.prepare('SELECT id,name,avatar,bio,role,verified,org_verified,org_name,created_at FROM users WHERE id=?').get(req.params.id)
+  const u = db.prepare('SELECT id,name,avatar,bio,followers_public,role,verified,org_verified,org_name,created_at FROM users WHERE id=?').get(req.params.id)
   if (!u) return res.status(404).json({ code: 404, message: '用户不存在' })
   u.verified = !!u.verified
   u.org_verified = !!u.org_verified
+  u.followers_public = u.followers_public !== 0
   const posts = db.prepare(`
     SELECT p.id,p.title,p.content,p.image_path,p.tags,p.category,p.category_src,p.likes,p.created_at,
            (SELECT COUNT(*) FROM post_comments c WHERE c.post_id=p.id) AS comments
@@ -55,10 +60,12 @@ router.get('/:id/profile', authOptional, (req, res) => {
     likes: posts.reduce((s, p) => s + p.likes, 0) + updates.reduce((s, x) => s + x.likes, 0)
   }
   const fc = followCounts(db, u.id)
+  const canSeeFollowers = u.followers_public || req.user?.id === u.id
   res.json({ code: 0, message: 'ok', data: {
     user: u, posts, updates,
-    counts: { ...counts, ...fc },
-    followers: fc.followers,
+    counts: { ...counts, ...fc, followers: canSeeFollowers ? fc.followers : null },
+    followers: canSeeFollowers ? fc.followers : null,
+    followers_hidden: !canSeeFollowers,
     following: fc.following,
     follow: relationOf(db, req.user?.id || null, u.id)
   } })

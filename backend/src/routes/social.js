@@ -14,7 +14,7 @@ function publicUser(id) {
 }
 
 function activeUser(id) {
-  return db.prepare('SELECT id,disabled FROM users WHERE id=?').get(id)
+  return db.prepare('SELECT id,disabled,followers_public FROM users WHERE id=?').get(id)
 }
 
 function pageParams(query) {
@@ -61,6 +61,9 @@ function followListHandler(kind) {
     if (!target) return res.status(404).json({ code: 404, message: '用户不存在' })
     const { page, pageSize, offset } = pageParams(req.query)
     const isFollowers = kind === 'followers'
+    if (isFollowers && target.followers_public === 0 && req.user?.id !== userId) {
+      return res.status(403).json({ code: 403, message: '该用户未公开关注者列表' })
+    }
     const whereCol = isFollowers ? 'following_id' : 'follower_id'
     const pickCol = isFollowers ? 'follower_id' : 'following_id'
     const total = db.prepare(`SELECT COUNT(*) AS n FROM follows WHERE ${whereCol}=?`).get(userId).n

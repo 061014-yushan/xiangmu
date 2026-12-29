@@ -219,7 +219,7 @@ async function getPublicUsersByIds(ids: Array<number | null | undefined>): Promi
 }
 async function getPublicUser(id: number): Promise<any | null> {
   const rows = await dbSelect('users', {
-    select: 'id,name,role,verified,org_verified,org_name,created_at,disabled', id: `eq.${id}`, limit: 1
+    select: 'id,name,role,verified,org_verified,org_name,followers_public,created_at,disabled', id: `eq.${id}`, limit: 1
   })
   const u = rows[0]
   if (!u || u.disabled) return null
@@ -415,7 +415,8 @@ async function handleLogin(ctx: Ctx) {
   const pub = {
     id: u.id, username: u.username, name: u.name, role: u.role,
     verified: !!u.verified, org_verified: !!u.org_verified, org_name: u.org_name || null,
-    avatar: u.avatar || null, bio: u.bio || null
+    avatar: u.avatar || null, bio: u.bio || null,
+    followers_public: u.followers_public !== 0
   }
   const token = await signToken({ id: Number(u.id), username: u.username, role: u.role })
   return ok({ token, user: pub })
@@ -424,12 +425,13 @@ async function handleLogin(ctx: Ctx) {
 async function handleMe(ctx: Ctx) {
   const u = await requireAuth(ctx.req)
   const rows = await dbSelect('users', {
-    select: 'id,username,name,avatar,bio,role,phone,verified,verified_at,org_verified,org_name', id: `eq.${u.id}`, limit: 1
+    select: 'id,username,name,avatar,bio,followers_public,role,phone,verified,verified_at,org_verified,org_name', id: `eq.${u.id}`, limit: 1
   })
   if (!rows[0]) throw new HttpError(401, '用户不存在')
   const row = rows[0]
   row.verified = !!row.verified
   row.org_verified = !!row.org_verified
+  row.followers_public = row.followers_public !== 0
   return ok(row)
 }
 
@@ -1145,11 +1147,12 @@ async function handleUserProfile(ctx: Ctx) {
   const id = parseInt(ctx.params.id)
   const me = await optionalAuth(ctx.req)
   const uRow = (await dbSelect('users', {
-    select: 'id,name,avatar,bio,role,verified,org_verified,org_name,created_at', id: `eq.${id}`, limit: 1
+    select: 'id,name,avatar,bio,followers_public,role,verified,org_verified,org_name,created_at', id: `eq.${id}`, limit: 1
   }))[0]
   if (!uRow) throw new HttpError(404, '用户不存在')
   uRow.verified = !!uRow.verified
   uRow.org_verified = !!uRow.org_verified
+  uRow.followers_public = uRow.followers_public !== 0
 
   const postsRaw = await dbSelect('posts', {
     select: 'id,title,content,image_path,tags,category,category_src,likes,created_at',
@@ -1176,10 +1179,14 @@ async function handleUserProfile(ctx: Ctx) {
     dbCount('follows', { follower_id: `eq.${id}` }),
     followRelation(me?.id ?? null, id)
   ])
+  // 关注者隐私：关闭公开后，仅本人仍可看到关注者名单与数量
+  const canSeeFollowers = uRow.followers_public || (!!me && Number(me.id) === id)
   return ok({
     user: uRow, posts, updates,
-    counts: { posts: posts.length, updates: updates.length, likes, followers, following },
-    followers, following, follow
+    counts: { posts: posts.length, updates: updates.length, likes, followers: canSeeFollowers ? followers : null, following },
+    followers: canSeeFollowers ? followers : null,
+    followers_hidden: !canSeeFollowers,
+    following, follow
   })
 }
 
@@ -1217,7 +1224,7 @@ async function handleUserUpdate(ctx: Ctx) {
   return ok()
 }
 
-// 本人编辑主页资料：昵称 / 个性签名 / 头像（登录名 username 不作为展示名修改，避免破坏登录凭据）
+// 本人编辑主页资料：昵称 / 个性签名 / 头像 / 隐私设置（登录名 username 不作为展示名修改，避免破坏登录凭据）
 async function handleMyProfileUpdate(ctx: Ctx) {
   const u = await requireAuth(ctx.req)
   const b = (await ctx.body()) || {}
@@ -1241,13 +1248,18 @@ async function handleMyProfileUpdate(ctx: Ctx) {
       patch.avatar = p
     }
   }
+  if (b.followers_public !== undefined) {
+    if (![true, false, 0, 1].includes(b.followers_public)) throw new HttpError(422, '关注者公开设置不正确')
+    patch.followers_public = b.followers_public ? 1 : 0
+  }
   if (Object.keys(patch).length) await dbUpdate('users', { id: `eq.${u.id}` }, patch, 'id')
   const row = (await dbSelect('users', {
-    select: 'id,username,name,avatar,bio,role,verified,org_verified,org_name', id: `eq.${u.id}`, limit: 1
+    select: 'id,username,name,avatar,bio,followers_public,role,verified,org_verified,org_name', id: `eq.${u.id}`, limit: 1
   }))[0]
   if (!row) throw new HttpError(401, '用户不存在')
   row.verified = !!row.verified
   row.org_verified = !!row.org_verified
+  row.followers_public = row.followers_public !== 0
   return ok(row)
 }
 
@@ -1340,9 +1352,13 @@ async function handleUserFollowList(ctx: Ctx, kind: 'followers' | 'following') {
   if (!userId) throw new HttpError(404, '用户不存在')
   const target = await getPublicUser(userId)
   if (!target) throw new HttpError(404, '用户不存在')
+  const me = await optionalAuth(ctx.req)
   const p = Math.max(1, parseInt(ctx.query.page) || 1)
   const ps = Math.min(50, Math.max(1, parseInt(ctx.query.pageSize) || 20))
   const isFollowers = kind === 'followers'
+  if (isFollowers && target.followers_public === 0 && (!me || Number(me.id) !== userId)) {
+    throw new HttpError(403, '该用户未公开关注者列表')
+  }
   const whereCol = isFollowers ? 'following_id' : 'follower_id'
   const pickCol = isFollowers ? 'follower_id' : 'following_id'
   const total = await dbCount('follows', { [whereCol]: `eq.${userId}` })
@@ -1351,7 +1367,6 @@ async function handleUserFollowList(ctx: Ctx, kind: 'followers' | 'following') {
   })
   const ids = rows.map((r) => Number(r[pickCol]))
   const umap = await getPublicUsersByIds(ids)
-  const me = await optionalAuth(ctx.req)
   let mine = new Set<number>()
   if (me && ids.length) {
     const mr = await dbSelect('follows', { follower_id: `eq.${me.id}`, following_id: inList(ids) })

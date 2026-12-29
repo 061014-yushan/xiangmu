@@ -13,6 +13,7 @@
           <span v-if="d.user.verified" class="badge-verified">✓ 已实名</span>
           <span v-if="d.user.org_verified" class="badge-org" :title="d.user.org_name">🏥 {{ d.user.org_name || '认证机构' }}</span>
           <button v-if="isMe" type="button" class="btn sm ghost prof-edit-btn" @click="openEdit">编辑资料</button>
+          <button v-if="isMe" type="button" class="btn sm ghost prof-edit-btn" @click="openSettings">设置</button>
         </div>
         <p v-if="d.user.bio" class="prof-bio">{{ d.user.bio }}</p>
         <p class="muted small">{{ isMe ? '这是你的个人主页，这里可以看到你发布的全部动态' : 'TA 在毛孩之家发布的动态' }} · {{ fmtDate(d.user.created_at) }} 加入</p>
@@ -27,9 +28,12 @@
         </div>
       </div>
       <div class="prof-stats">
-        <button type="button" class="prof-stat" title="查看关注者" @click="openFollowList('followers')">
+        <button v-if="!followersHidden" type="button" class="prof-stat" title="查看关注者" @click="openFollowList('followers')">
           <b>{{ d.followers ?? 0 }}</b><span>关注者</span>
         </button>
+        <div v-else class="prof-stat" title="该用户未开放关注者">
+          <b>私密</b><span>关注者</span>
+        </div>
         <button type="button" class="prof-stat" title="查看正在关注" @click="openFollowList('following')">
           <b>{{ d.following ?? 0 }}</b><span>正在关注</span>
         </button>
@@ -204,6 +208,33 @@
       </div>
     </div>
 
+    <!-- 设置弹窗（仅本人）：隐私开关 -->
+    <div v-if="showSettings" class="modal-mask" @click.self="showSettings = false">
+      <div class="modal" style="max-width:480px">
+        <div class="pm-head">
+          <div class="pm-logo">⚙</div>
+          <div class="pm-titles"><h3>设置</h3><p>管理主页的隐私与展示偏好</p></div>
+          <button type="button" class="pm-x" @click="showSettings = false">✕</button>
+        </div>
+        <div class="settings-body">
+          <div class="settings-sec-title">隐私</div>
+          <div class="settings-row">
+            <div class="settings-main">
+              <b>关注者对外开放</b>
+              <p class="muted small">开启后，其他人可以查看你的关注者名单与数量；关闭后仅自己可见。</p>
+            </div>
+            <button type="button" class="priv-switch" :class="{ on: sf.followers_public }"
+                    role="switch" :aria-checked="!!sf.followers_public" :disabled="setBusy"
+                    @click="sf.followers_public = !sf.followers_public"><span></span></button>
+          </div>
+        </div>
+        <div class="m-foot">
+          <button type="button" class="btn ghost" @click="showSettings = false">取消</button>
+          <button type="button" class="btn" :disabled="setBusy" @click="saveSettings">{{ setBusy ? '保存中…' : '保存设置' }}</button>
+        </div>
+      </div>
+    </div>
+
     <!-- 企业认证申请弹窗 -->
     <div v-if="showCert" class="modal-mask" @click.self="showCert = false">
       <div class="modal" style="max-width:560px">
@@ -252,6 +283,7 @@
         </div>
         <div class="follow-list">
           <div v-if="fl.loading" class="muted small follow-empty">加载中...</div>
+          <div v-else-if="fl.type === 'followers' && followersHidden" class="muted small follow-empty">🔒 该用户未开放关注者列表</div>
           <div v-else-if="!fl.list.length" class="muted small follow-empty">暂时还没有{{ flTitle }}～</div>
           <div v-for="u in fl.list" :key="u.id" class="follow-row">
             <span class="avatar">{{ (u.name || 'U').slice(0, 1) }}</span>
@@ -338,6 +370,27 @@ async function submitProfile() {
   editBusy.value = false
 }
 
+// 设置：隐私偏好（仅本人）
+const showSettings = ref(false)
+const setBusy = ref(false)
+const sf = ref({ followers_public: true })
+function openSettings() {
+  const u = d.value?.user || auth.user || {}
+  sf.value = { followers_public: u.followers_public !== false }
+  showSettings.value = true
+}
+async function saveSettings() {
+  setBusy.value = true
+  try {
+    const updated = (await Users.updateMe({ followers_public: !!sf.value.followers_public })).data
+    auth.applyUser(updated)
+    if (d.value) Object.assign(d.value.user, updated)
+    showSettings.value = false
+    toast('隐私设置已保存', 'ok')
+  } catch { /* 统一提示 */ }
+  setBusy.value = false
+}
+
 // 企业 / 机构认证（仅本人）
 const cert = ref(null)
 const showCert = ref(false)
@@ -347,6 +400,7 @@ const cf = ref({ orgName: '', licenseNo: '', contactName: '', contactPhone: '', 
 const certStatus = computed(() => cert.value?.status || (auth.orgVerified ? 'approved' : 'none'))
 
 const isMe = computed(() => !!auth.user && Number(auth.user.id) === Number(route.params.id))
+const followersHidden = computed(() => !isMe.value && (d.value?.followers === null || d.value?.user?.followers_public === false))
 function fmtDate(s) { return s ? String(s).slice(0, 10) : '' }
 function fmtTime(s) { return s ? String(s).slice(0, 16) : '' }
 function toggle(p) { opened.value = opened.value === p.id ? null : p.id }
@@ -408,6 +462,10 @@ async function openChat() {
 const fl = ref({ show: false, type: 'followers', list: [], total: 0, loading: false })
 const flTitle = computed(() => fl.value.type === 'followers' ? '关注者' : '正在关注')
 async function openFollowList(type) {
+  if (type === 'followers' && followersHidden.value) {
+    fl.value = { show: true, type, list: [], total: 0, loading: false }
+    return
+  }
   fl.value = { show: true, type, list: [], total: 0, loading: true }
   try {
     const api = type === 'followers' ? Social.followers : Social.following
