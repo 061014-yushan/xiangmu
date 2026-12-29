@@ -1946,3 +1946,20 @@ body { overflow-x: clip; }
 .apply-box h3 { margin: 0 0 8px; }
 .apply-login { margin-top: 4px; }
 .apply-closed { margin-top: 16px; line-height: 1.7; }
+
+
+/* ---------- 换页空白过渡页 ---------- */
+.page-transition {
+  position: fixed; inset: 0; z-index: 9999; background: #fff;
+  display: flex; align-items: center; justify-content: center;
+}
+.pt-inner { display: flex; flex-direction: column; align-items: center; gap: 10px; color: var(--muted); }
+.pt-paw { font-size: 34px; line-height: 1; animation: pt-bounce .9s ease-in-out infinite; }
+.pt-text { font-size: 13.5px; letter-spacing: .5px; }
+.pt-fade-enter-active { transition: opacity .12s ease; }
+.pt-fade-leave-active { transition: opacity .2s ease; }
+.pt-fade-enter-from, .pt-fade-leave-to { opacity: 0; }
+@keyframes pt-bounce {
+  0%, 100% { transform: translateY(0); opacity: .85; }
+  50% { transform: translateY(-6px); opacity: 1; }
+}

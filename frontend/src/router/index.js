@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { toast, toasts } from '@/utils/toast'
+import { pageLoading, startPageLoading, stopPageLoading } from '@/utils/pageTransition'
 import Layout from '@/components/Layout.vue'
 
 const routes = [
@@ -47,6 +48,15 @@ const routes = [
 
 const router = createRouter({ history: createWebHistory(import.meta.env.BASE_URL), routes })
 
+// 跨页面跳转时先显示空白过渡页；同一页面内（仅 query/hash 变化，如切换筛选、标签）不显示
+router.beforeEach((to, from) => {
+  if (from.matched.length && to.path !== from.path) startPageLoading()
+  return true
+})
+router.afterEach((to, from, failure) => {
+  if (pageLoading.value) stopPageLoading(failure ? 0 : 380)
+})
+
 router.beforeEach(async (to) => {
   const auth = useAuthStore()
   if (auth.token && !auth.user) { try { await auth.me() } catch { auth.logout() } }
@@ -64,6 +74,7 @@ router.beforeEach(async (to) => {
 
 // 部署更新后旧页面标签可能引用了已下线的 chunk：自动整页刷新到目标地址，避免白屏
 router.onError((err, to) => {
+  if (pageLoading.value) stopPageLoading(0)
   const msg = String((err && err.message) || err || '')
   if (/Failed to fetch dynamically imported module|Importing a module script failed|Loading chunk|error loading dynamically imported module/i.test(msg)) {
     window.location.assign(to && to.fullPath ? to.fullPath : window.location.href)
