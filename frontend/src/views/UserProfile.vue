@@ -63,7 +63,6 @@
         <button type="button" class="prof-cover-btn" :disabled="coverBusy" @click="pickCover">
           {{ coverBusy ? '处理中…' : '🖼 更换背景' }}
         </button>
-        <button v-if="d.user.cover" type="button" class="prof-cover-btn ghost" :disabled="coverBusy" @click="resetCover">恢复默认</button>
       </div>
       <input ref="coverInput" type="file" accept="image/*" hidden @change="onCoverFile" />
     </div>
@@ -202,6 +201,36 @@
             {{ tab === 'views' ? '浏览于 ' : tab === 'likes' ? '点赞于 ' : '收藏于 ' }}{{ fmtTime(p.interacted_at) }}
           </span>
         </router-link>
+      </div>
+    </div>
+
+    <!-- 背景图框选弹窗（仅本人）：按主页背景区域比例框取要展示的部分 -->
+    <div v-if="showCrop" class="modal-mask" @click.self="closeCrop">
+      <div class="modal cover-crop-modal">
+        <div class="pm-head">
+          <div class="pm-logo">🖼</div>
+          <div class="pm-titles"><h3>调整背景图</h3><p>拖动图片调整位置，可缩放；框内区域将作为你的主页背景</p></div>
+          <button type="button" class="pm-x" :disabled="coverBusy" @click="closeCrop">✕</button>
+        </div>
+        <div class="cover-crop-body">
+          <div
+            ref="cropStage" class="cover-crop-stage" :style="{ aspectRatio: String(cropRatio) }"
+            @pointerdown="onCropDown" @pointermove="onCropMove" @pointerup="onCropUp" @pointercancel="onCropUp" @wheel.prevent="onCropWheel"
+          >
+            <img ref="cropImg" class="cover-crop-img" :src="cropSrc" :style="cropImgStyle" alt="背景图预览" draggable="false" @load="onCropImgLoad" />
+            <span class="cover-crop-hint">按住拖动调整位置</span>
+          </div>
+          <div class="cover-crop-zoom">
+            <span class="muted small">缩放</span>
+            <input type="range" min="1" max="3" step="0.01" :value="cropZoom" aria-label="缩放背景图" @input="onZoomInput" />
+            <span class="muted small cover-crop-zoom-n">{{ Math.round(cropZoom * 100) }}%</span>
+            <button type="button" class="btn sm ghost" @click="resetCropView">居中</button>
+          </div>
+        </div>
+        <div class="m-foot">
+          <button type="button" class="btn ghost" :disabled="coverBusy" @click="closeCrop">取消</button>
+          <button type="button" class="btn" :disabled="coverBusy || !cropNatural.w" @click="confirmCrop">{{ coverBusy ? '上传中…' : '设为背景' }}</button>
+        </div>
       </div>
     </div>
 
@@ -406,7 +435,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, watch } from 'vue'
+import { ref, computed, onMounted, watch, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { Profiles, OrgCert, Social, Users, Upload } from '@/api'
@@ -428,34 +457,181 @@ const opened = ref(null)
 const viewer = ref('')
 
 // 主页背景图（仅本人可更换；未设置时展示系统默认背景）
+// 选图后弹出框选弹窗：裁剪框比例 = 当前资料卡实际宽高比，可拖动 / 滚轮或滑杆缩放，确认后裁剪上传
 const coverInput = ref(null)
 const coverBusy = ref(false)
+const showCrop = ref(false)
+const cropStage = ref(null)
+const cropImg = ref(null)
+const cropSrc = ref('')
+const cropRatio = ref(2.8)
+const cropNatural = ref({ w: 0, h: 0 })
+const cropStageSize = ref({ w: 0, h: 0 })
+const cropZoom = ref(1)
+const cropOffset = ref({ x: 0, y: 0 })
+const cropOriginal = ref(null)
+const cropObjectUrl = ref('')
+let cropDrag = null
+
 function pickCover() {
   coverInput.value?.click()
 }
-async function onCoverFile(e) {
+
+function cropScale() {
+  const { w: Vw, h: Vh } = cropStageSize.value
+  const { w: Iw, h: Ih } = cropNatural.value
+  if (!Vw || !Vh || !Iw || !Ih) return 0
+  return Math.max(Vw / Iw, Vh / Ih) * cropZoom.value
+}
+
+function clampOffset() {
+  const k = cropScale()
+  if (!k) return
+  const { w: Vw, h: Vh } = cropStageSize.value
+  const { w: Iw, h: Ih } = cropNatural.value
+  const maxX = Math.max(0, (Iw * k - Vw) / 2)
+  const maxY = Math.max(0, (Ih * k - Vh) / 2)
+  cropOffset.value.x = Math.max(-maxX, Math.min(maxX, cropOffset.value.x))
+  cropOffset.value.y = Math.max(-maxY, Math.min(maxY, cropOffset.value.y))
+}
+
+const cropImgStyle = computed(() => {
+  const k = cropScale()
+  if (!k) return {}
+  const { w: Vw, h: Vh } = cropStageSize.value
+  const { w: Iw, h: Ih } = cropNatural.value
+  const dw = Iw * k
+  const dh = Ih * k
+  return {
+    width: `${dw}px`,
+    height: `${dh}px`,
+    left: `${(Vw - dw) / 2 + cropOffset.value.x}px`,
+    top: `${(Vh - dh) / 2 + cropOffset.value.y}px`
+  }
+})
+
+function measureCropStage() {
+  const el = cropStage.value
+  if (!el) return
+  const r = el.getBoundingClientRect()
+  cropStageSize.value = { w: r.width, h: r.height }
+  clampOffset()
+}
+
+function onCropImgLoad() {
+  const img = cropImg.value
+  if (!img) return
+  cropNatural.value = { w: img.naturalWidth, h: img.naturalHeight }
+  resetCropView()
+  measureCropStage()
+}
+
+function resetCropView() {
+  cropZoom.value = 1
+  cropOffset.value = { x: 0, y: 0 }
+}
+
+function onZoomInput(e) {
+  const v = parseFloat(e.target.value)
+  cropZoom.value = Math.max(1, Math.min(3, Number.isFinite(v) ? v : 1))
+  clampOffset()
+}
+
+function onCropWheel(e) {
+  const next = cropZoom.value + (e.deltaY < 0 ? 0.08 : -0.08)
+  cropZoom.value = Math.max(1, Math.min(3, +next.toFixed(2)))
+  clampOffset()
+}
+
+function onCropDown(e) {
+  if (!cropStageSize.value.w) return
+  cropDrag = { id: e.pointerId, startX: e.clientX, startY: e.clientY, ox: cropOffset.value.x, oy: cropOffset.value.y }
+  if (e.currentTarget && e.currentTarget.setPointerCapture) {
+    try { e.currentTarget.setPointerCapture(e.pointerId) } catch { /* ignore */ }
+  }
+}
+function onCropMove(e) {
+  if (!cropDrag || cropDrag.id !== e.pointerId) return
+  cropOffset.value.x = cropDrag.ox + (e.clientX - cropDrag.startX)
+  cropOffset.value.y = cropDrag.oy + (e.clientY - cropDrag.startY)
+  clampOffset()
+}
+function onCropUp(e) {
+  if (!cropDrag) return
+  cropDrag = null
+  if (e && e.currentTarget && e.currentTarget.releasePointerCapture) {
+    try { e.currentTarget.releasePointerCapture(e.pointerId) } catch { /* ignore */ }
+  }
+}
+
+function closeCrop() {
+  showCrop.value = false
+  cropDrag = null
+  if (cropObjectUrl.value) { URL.revokeObjectURL(cropObjectUrl.value); cropObjectUrl.value = '' }
+  cropSrc.value = ''
+  cropOriginal.value = null
+}
+
+function onCoverFile(e) {
   const file = e.target.files?.[0]
   e.target.value = ''
   if (!file) return
   if (!/^image\//.test(file.type)) return toast('请选择图片文件')
   if (file.size > 5 * 1024 * 1024) return toast('图片不能超过 5MB')
+  // 裁剪框比例跟随当前资料卡实际宽高比，所见即所得
+  const card = document.querySelector('.prof-head')
+  const rect = card && card.getBoundingClientRect()
+  cropRatio.value = rect && rect.height ? Math.max(0.8, rect.width / rect.height) : 2.8
+  cropOriginal.value = file
+  cropObjectUrl.value = URL.createObjectURL(file)
+  cropSrc.value = cropObjectUrl.value
+  cropZoom.value = 1
+  cropOffset.value = { x: 0, y: 0 }
+  cropNatural.value = { w: 0, h: 0 }
+  cropStageSize.value = { w: 0, h: 0 }
+  showCrop.value = true
+  nextTick(measureCropStage)
+}
+
+function buildCroppedBlob() {
+  return new Promise((resolve, reject) => {
+    const img = cropImg.value
+    const k = cropScale()
+    const { w: Vw, h: Vh } = cropStageSize.value
+    const { w: Iw, h: Ih } = cropNatural.value
+    if (!img || !k || !Vw || !Vh || !Iw || !Ih) return reject(new Error('no image'))
+    const left = (Vw - Iw * k) / 2 + cropOffset.value.x
+    const top = (Vh - Ih * k) / 2 + cropOffset.value.y
+    // 裁剪框对应的原图区域
+    const sx = Math.max(0, -left / k)
+    const sy = Math.max(0, -top / k)
+    const sw = Math.min(Iw - sx, Vw / k)
+    const sh = Math.min(Ih - sy, Vh / k)
+    const OUT_W = 1600
+    const OUT_H = Math.max(1, Math.round(OUT_W / cropRatio.value))
+    const canvas = document.createElement('canvas')
+    canvas.width = OUT_W
+    canvas.height = OUT_H
+    const ctx = canvas.getContext('2d')
+    ctx.fillStyle = '#ffffff'
+    ctx.fillRect(0, 0, OUT_W, OUT_H)
+    ctx.drawImage(img, sx, sy, sw, sh, 0, 0, OUT_W, OUT_H)
+    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('crop failed'))), 'image/jpeg', 0.92)
+  })
+}
+
+async function confirmCrop() {
+  if (coverBusy.value) return
   coverBusy.value = true
   try {
+    const blob = await buildCroppedBlob()
+    const file = new File([blob], 'cover.jpg', { type: 'image/jpeg' })
     const up = (await Upload.upload(file)).data
     const updated = (await Users.updateMe({ cover: up.path || up.url })).data
     auth.applyUser(updated)
     if (d.value) Object.assign(d.value.user, { cover: updated.cover })
+    closeCrop()
     toast('背景图已更换', 'ok')
-  } catch { /* 统一提示 */ }
-  coverBusy.value = false
-}
-async function resetCover() {
-  coverBusy.value = true
-  try {
-    const updated = (await Users.updateMe({ cover: null })).data
-    auth.applyUser(updated)
-    if (d.value) d.value.user.cover = null
-    toast('已恢复默认背景', 'ok')
   } catch { /* 统一提示 */ }
   coverBusy.value = false
 }

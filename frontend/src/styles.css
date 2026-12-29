@@ -612,6 +612,18 @@ textarea { resize: vertical; min-height: 70px; }
 .prof-cover-btn:disabled { opacity: .7; cursor: default; }
 .prof-cover-btn.ghost { background: rgba(255,255,255,.88); color: #5a3a26; border-color: transparent; }
 .prof-cover-btn.ghost:hover { background: #fff; }
+/* 主页背景图框选弹窗 */
+.cover-crop-modal { width: calc(100vw - 32px); max-width: 560px; }
+.cover-crop-body { padding: 4px 0 0; }
+.cover-crop-stage { position: relative; width: 100%; overflow: hidden; border-radius: 14px; background: #2b2520; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; box-shadow: 0 6px 20px rgba(60,35,20,.16); }
+.cover-crop-stage:active { cursor: grabbing; }
+.cover-crop-stage::after { content: ''; position: absolute; inset: 0; border-radius: 14px; box-shadow: inset 0 0 0 2px rgba(255,255,255,.9); pointer-events: none; }
+.cover-crop-img { position: absolute; max-width: none; max-height: none; pointer-events: none; user-select: none; -webkit-user-drag: none; }
+.cover-crop-hint { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); padding: 3px 10px; border-radius: 999px; background: rgba(0,0,0,.45); color: #fff; font-size: 11.5px; line-height: 1.5; white-space: nowrap; pointer-events: none; z-index: 2; }
+.cover-crop-zoom { display: flex; align-items: center; gap: 10px; padding: 12px 2px 2px; }
+.cover-crop-zoom input[type="range"] { flex: 1; min-width: 0; accent-color: var(--brand); cursor: pointer; }
+.cover-crop-zoom-n { min-width: 42px; text-align: right; font-variant-numeric: tabular-nums; }
+.cover-crop-zoom .btn { border-radius: 999px; padding: 4px 12px; }
 .prof-body { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: stretch; gap: 16px; padding: 26px 24px 26px; }
 .prof-top { display: flex; align-items: center; justify-content: flex-start; gap: 18px; }
 .prof-avatar { width: 88px; height: 88px; border-radius: 50%; background: var(--brand-grad); color: #fff; display: grid; place-items: center; font-size: 36px; font-weight: 800; flex: none; box-shadow: 0 5px 16px rgba(120,60,35,.12); }
