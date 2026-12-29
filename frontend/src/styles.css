@@ -757,34 +757,32 @@ textarea { resize: vertical; min-height: 70px; }
 .c-like:hover, .c-like.liked { color: var(--brand); font-weight: 700; }
 .c-like.liked .c-ic:not(.c-ic-broken) { fill: currentColor; }
 .c-dislike:hover, .c-dislike.disliked { color: var(--brand); font-weight: 700; }
-/* 心碎：左右两半分开、中间留缝（像微信 💔）；选中/动画结束后为实心倒下的两半 */
-.c-ic-broken { overflow: visible; fill: none; stroke: currentColor; }
-.c-ic-broken .c-half { transform-box: fill-box; transform-origin: center; transition: transform .16s ease, fill .16s ease; }
-.c-ic-broken .c-half-l { transform: translate(-1.3px, 0); }
-.c-ic-broken .c-half-r { transform: translate(1.3px, 0); }
-.c-dislike.disliked .c-ic-broken .c-half { fill: currentColor; }
-.c-dislike.disliked .c-ic-broken .c-half-l { transform: translate(-2px, 2.4px) rotate(-24deg); transform-origin: 70% 20%; }
-.c-dislike.disliked .c-ic-broken .c-half-r { transform: translate(2px, 2.4px) rotate(24deg); transform-origin: 30% 20%; }
-.c-ic-fallen path:first-child { transform: translate(-1.8px, 2.2px) rotate(-24deg); transform-origin: 70% 20%; }
-.c-ic-fallen path:last-child { transform: translate(1.8px, 2.2px) rotate(24deg); transform-origin: 30% 20%; }
-.c-dislike.breaking .c-ic-broken .c-half-l { animation: half-drop-l .62s cubic-bezier(.34, 1.36, .64, 1) both; }
-.c-dislike.breaking .c-ic-broken .c-half-r { animation: half-drop-r .62s cubic-bezier(.34, 1.36, .64, 1) both; }
+/* 心碎（💔 造型）：锯齿裂痕的实心心形，两半贴合留出裂纹；未点灰色、点后主色，点击时两半裂开倒地再弹回 */
+.c-ic-broken, .c-ic-fallen { fill: currentColor; stroke: none; overflow: visible; }
+.c-ic-broken .c-half, .c-ic-fallen path { transform-box: fill-box; transform-origin: center; }
+.c-ic-broken { width: 14px; height: 14px; }
+.c-ic-broken .c-half-l { transform: translate(-1px, 0); }
+.c-ic-broken .c-half-r { transform: translate(1px, 0); }
+.c-dislike.disliked .c-ic-broken { fill: currentColor; }
+.c-dislike.breaking .c-ic-broken .c-half-l { animation: half-drop-l .66s cubic-bezier(.36, 1.28, .6, 1) both; }
+.c-dislike.breaking .c-ic-broken .c-half-r { animation: half-drop-r .66s cubic-bezier(.36, 1.28, .6, 1) both; }
 @keyframes half-drop-l {
-  0% { transform: translate(-1.3px, 0) rotate(0deg); fill: transparent; }
-  28% { transform: translate(-2.6px, -2.2px) rotate(-16deg); fill: currentColor; }
-  58% { transform: translate(-3.2px, 1.2px) rotate(-34deg); fill: currentColor; }
-  78% { transform: translate(-1.8px, 3px) rotate(-20deg); fill: currentColor; }
-  100% { transform: translate(-2px, 2.4px) rotate(-24deg); fill: currentColor; }
+  0% { transform: translate(-1px, 0) rotate(0deg); }
+  30% { transform: translate(-2.6px, -1.8px) rotate(-18deg); }
+  58% { transform: translate(-3.8px, 2.6px) rotate(-38deg); }
+  76% { transform: translate(-2.2px, 1px) rotate(-16deg); }
+  100% { transform: translate(-1px, 0) rotate(0deg); }
 }
 @keyframes half-drop-r {
-  0% { transform: translate(1.3px, 0) rotate(0deg); fill: transparent; }
-  28% { transform: translate(2.6px, -2.2px) rotate(16deg); fill: currentColor; }
-  58% { transform: translate(3.2px, 1.2px) rotate(34deg); fill: currentColor; }
-  78% { transform: translate(1.8px, 3px) rotate(20deg); fill: currentColor; }
-  100% { transform: translate(2px, 2.4px) rotate(24deg); fill: currentColor; }
+  0% { transform: translate(1px, 0) rotate(0deg); }
+  30% { transform: translate(2.6px, -1.8px) rotate(18deg); }
+  58% { transform: translate(3.8px, 2.6px) rotate(38deg); }
+  76% { transform: translate(2.2px, 1px) rotate(16deg); }
+  100% { transform: translate(1px, 0) rotate(0deg); }
 }
-.c-ic-fallen { width: 14px; height: 14px; vertical-align: -3px; fill: currentColor; stroke: none; overflow: visible; }
-.c-ic-fallen path { transform-box: fill-box; }
+.c-ic-fallen { width: 14px; height: 14px; vertical-align: -3px; }
+.c-ic-fallen path:first-child { transform: translate(-1px, 0); }
+.c-ic-fallen path:last-child { transform: translate(1px, 0); }
 .c-fold-tip { display: inline-flex; align-items: center; gap: 3px; }
 .c-del-text:hover { color: var(--danger); text-decoration: underline; }
 .comment.c-folded { background: #f7f4f1; border: 1px dashed var(--line); border-radius: var(--radius-sm); padding: 7px 8px; margin: -7px -8px; opacity: .9; }

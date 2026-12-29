@@ -77,8 +77,8 @@
                 </button>
                 <button v-if="!isMine(c)" type="button" class="c-like c-dislike" :class="{ disliked: !!cDisliked[c.id], breaking: !!cBreaking[c.id] }" :aria-pressed="!!cDisliked[c.id]" :title="cDisliked[c.id] ? '取消不感兴趣，恢复显示' : '不感兴趣，折叠这条评论'" @click.stop="toggleDislike(c)">
                   <svg class="c-ic c-ic-broken" viewBox="0 0 24 24" aria-hidden="true">
-                    <path class="c-half c-half-l" d="M12 5C10.5 3.5 9.26 3 7.5 3A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>
-                    <path class="c-half c-half-r" d="M12 5c1.5-1.5 2.74-2 4.5-2A5.5 5.5 0 0 1 22 8.5c0 2.3-1.5 4.05-3 5.5l-7 7Z"/>
+                    <path class="c-half c-half-l" d="M12 5.2C10.6 3.6 9.2 3 7.4 3A5.4 5.4 0 0 0 2 8.4c0 2.3 1.5 4 3 5.5l7 7 0.9-4-2.1-2.6 2.4-2.8-2.4-3.2Z"/>
+                    <path class="c-half c-half-r" d="M12 5.2c1.4-1.6 2.8-2.2 4.6-2.2A5.4 5.4 0 0 1 22 8.4c0 2.3-1.5 4-3 5.5l-7 7 0.9-4-2.1-2.6 2.4-2.8-2.4-3.2Z"/>
                   </svg>
                   不感兴趣
                 </button>
@@ -88,8 +88,8 @@
             <div v-else class="c-fold-bar">
               <span class="c-fold-tip">
                 <svg class="c-ic c-ic-fallen" viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M12 5C10.5 3.5 9.26 3 7.5 3A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>
-                  <path d="M12 5c1.5-1.5 2.74-2 4.5-2A5.5 5.5 0 0 1 22 8.5c0 2.3-1.5 4.05-3 5.5l-7 7Z"/>
+                  <path d="M12 5.2C10.6 3.6 9.2 3 7.4 3A5.4 5.4 0 0 0 2 8.4c0 2.3 1.5 4 3 5.5l7 7 0.9-4-2.1-2.6 2.4-2.8-2.4-3.2Z"/>
+                  <path d="M12 5.2c1.4-1.6 2.8-2.2 4.6-2.2A5.4 5.4 0 0 1 22 8.4c0 2.3-1.5 4-3 5.5l-7 7 0.9-4-2.1-2.6 2.4-2.8-2.4-3.2Z"/>
                 </svg>
                 已折叠不感兴趣的评论
               </span>
