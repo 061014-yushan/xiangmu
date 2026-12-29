@@ -753,8 +753,7 @@ textarea { resize: vertical; min-height: 70px; }
 .c-acts { display: flex; align-items: center; gap: 12px; margin-top: 3px; }
 .c-like, .c-del-text { border: none; background: transparent; padding: 1px 2px; font-size: 12px; cursor: pointer; color: var(--muted); font-family: inherit; }
 .c-like:hover, .c-like.liked { color: var(--brand); font-weight: 700; }
-.c-dislike { opacity: .78; }
-.c-dislike:hover, .c-dislike.disliked { color: #7d6a8f; font-weight: 700; opacity: 1; }
+.c-dislike:hover, .c-dislike.disliked { color: var(--brand); font-weight: 700; }
 .c-del-text:hover { color: var(--danger); text-decoration: underline; }
 .comment.c-folded { background: #f7f4f1; border: 1px dashed var(--line); border-radius: var(--radius-sm); padding: 7px 8px; margin: -7px -8px; opacity: .9; }
 .comment.c-folded .avatar { filter: grayscale(.5); }
