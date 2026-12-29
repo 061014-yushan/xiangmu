@@ -750,7 +750,7 @@ textarea { resize: vertical; min-height: 70px; }
 .comment.c-hot { background: #fdfbf8; border: 1px solid #e5ddd3; border-radius: var(--radius-sm); padding: 7px 8px; margin: -7px -8px; }
 .c-hot-tag { display: inline-block; margin: 0 3px; padding: 0 7px; border-radius: 6px; background: var(--brand-light); color: var(--brand-dark); font-size: 10px; font-weight: 700; }
 .c-new-tag { display: inline-block; margin: 0 3px; padding: 0 7px; border-radius: 6px; background: var(--ok-light); color: var(--ok); font-size: 10px; font-weight: 700; }
-.c-acts { display: flex; align-items: center; gap: 12px; margin-top: 3px; }
+.c-acts { display: flex; align-items: center; justify-content: flex-end; gap: 14px; margin-top: 3px; }
 .c-like, .c-del-text { border: none; background: transparent; padding: 1px 2px; font-size: 12px; cursor: pointer; color: var(--muted); font-family: inherit; }
 .c-like { display: inline-flex; align-items: center; gap: 3px; line-height: 1.2; }
 .c-ic { width: 13px; height: 13px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
