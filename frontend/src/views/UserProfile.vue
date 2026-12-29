@@ -1,21 +1,44 @@
 <template>
   <div v-if="d">
-    <!-- 用户信息卡 -->
+    <!-- 用户信息卡（抖音式布局：头像+昵称 → 数据行 → 按钮行 → 简介） -->
     <div class="card prof-head">
-      <span class="prof-avatar">
-        <img v-if="d.user.avatar" :src="assetUrl(d.user.avatar)" :alt="d.user.name" />
-        <template v-else>{{ (d.user.name || 'U').slice(0, 1) }}</template>
-      </span>
-      <div class="prof-info">
-        <div class="prof-name">
-          <h2>{{ d.user.name }}</h2>
-          <span class="chip">{{ ROLE[d.user.role] || d.user.role }}</span>
-          <span v-if="d.user.verified" class="badge-verified">✓ 已实名</span>
-          <span v-if="d.user.org_verified" class="badge-org" :title="d.user.org_name">🏥 {{ d.user.org_name || '认证机构' }}</span>
+      <div class="prof-top">
+        <span class="prof-avatar">
+          <img v-if="d.user.avatar" :src="assetUrl(d.user.avatar)" :alt="d.user.name" />
+          <template v-else>{{ (d.user.name || 'U').slice(0, 1) }}</template>
+        </span>
+        <div class="prof-info">
+          <div class="prof-name">
+            <h2>{{ d.user.name }}</h2>
+            <span class="chip">{{ ROLE[d.user.role] || d.user.role }}</span>
+            <span v-if="d.user.verified" class="badge-verified">✓ 已实名</span>
+            <span v-if="d.user.org_verified" class="badge-org" :title="d.user.org_name">🏥 {{ d.user.org_name || '认证机构' }}</span>
+          </div>
+          <p class="prof-meta muted small">毛孩号：{{ route.params.id }} · {{ fmtDate(d.user.created_at) }} 加入毛孩之家</p>
         </div>
-        <p v-if="d.user.bio" class="prof-bio">{{ d.user.bio }}</p>
-        <p class="muted small">{{ isMe ? '这是你的个人主页，这里可以看到你发布的全部动态' : 'TA 在毛孩之家发布的动态' }} · {{ fmtDate(d.user.created_at) }} 加入</p>
-        <div v-if="!isMe" class="prof-actions">
+      </div>
+
+      <div class="prof-stats">
+        <div><b>{{ d.counts.likes }}</b><span>获赞</span></div>
+        <button v-if="!followersHidden" type="button" class="prof-stat" title="查看粉丝（关注者）" @click="openFollowList('followers')">
+          <b>{{ d.followers ?? 0 }}</b><span>粉丝</span>
+        </button>
+        <div v-else class="prof-stat" title="该用户未开放粉丝列表">
+          <b>私密</b><span>粉丝</span>
+        </div>
+        <button type="button" class="prof-stat" title="查看关注" @click="openFollowList('following')">
+          <b>{{ d.following ?? 0 }}</b><span>关注</span>
+        </button>
+        <div><b>{{ d.counts.posts }}</b><span>社区动态</span></div>
+        <div><b>{{ d.counts.updates }}</b><span>救助日记</span></div>
+      </div>
+
+      <div class="prof-actions">
+        <template v-if="isMe">
+          <button type="button" class="btn sm ghost" @click="openEdit">编辑资料</button>
+          <button type="button" class="btn sm ghost" @click="openSettings">设置</button>
+        </template>
+        <template v-else>
           <button type="button" class="btn sm" :class="{ ghost: follow.is_following }" :disabled="followBusy"
                   :title="follow.is_following ? '点击取消关注' : ''" @click="toggleFollow">
             {{ followBtnText }}
@@ -23,26 +46,11 @@
           <button type="button" class="btn sm ghost" :disabled="followBusy" @click="openChat">{{ chatBtnText }}</button>
           <span v-if="follow.mutual" class="tag approved">🤝 已互相关注</span>
           <span v-else-if="follow.follows_me" class="tag available">👋 TA 关注了你</span>
-        </div>
+        </template>
       </div>
-      <div class="prof-stats">
-        <div v-if="isMe" class="prof-actions-left">
-          <button type="button" class="btn sm ghost" @click="openEdit">编辑资料</button>
-          <button type="button" class="btn sm ghost" @click="openSettings">设置</button>
-        </div>
-        <button v-if="!followersHidden" type="button" class="prof-stat" title="查看粉丝（关注者）" @click="openFollowList('followers')">
-          <b>{{ d.followers ?? 0 }}</b><span>粉丝</span>
-        </button>
-        <div v-else class="prof-stat" title="该用户未开放粉丝列表">
-          <b>私密</b><span>粉丝</span>
-        </div>
-        <button type="button" class="prof-stat" title="查看正在关注" @click="openFollowList('following')">
-          <b>{{ d.following ?? 0 }}</b><span>正在关注</span>
-        </button>
-        <div><b>{{ d.counts.posts }}</b><span>社区动态</span></div>
-        <div><b>{{ d.counts.updates }}</b><span>救助日记</span></div>
-        <div><b>{{ d.counts.likes }}</b><span>获赞</span></div>
-      </div>
+
+      <p v-if="d.user.bio" class="prof-bio">{{ d.user.bio }}</p>
+      <p v-else-if="isMe" class="muted small prof-bio-empty">还没有填写简介，点击「编辑资料」写一句吧</p>
     </div>
 
     <!-- 我的登记与申请（仅本人可见：从顶部收拢到「我的」） -->

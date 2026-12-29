@@ -599,17 +599,23 @@ textarea { resize: vertical; min-height: 70px; }
 .act-more-item b { font-size: 14px; }
 
 /* ---------- 用户个人主页 ---------- */
-.prof-head { display: flex; align-items: center; gap: 18px; padding: 22px 24px; flex-wrap: wrap; }
-.prof-avatar { width: 68px; height: 68px; border-radius: 50%; background: var(--brand-grad); color: #fff; display: grid; place-items: center; font-size: 30px; font-weight: 800; flex: none; box-shadow: 0 5px 16px rgba(120,60,35,.12); }
-.prof-info { flex: 1; min-width: 200px; }
+/* 个人主页头部：抖音式布局（头像+昵称 → 数据行 → 按钮行 → 简介） */
+.prof-head { display: flex; flex-direction: column; align-items: stretch; gap: 16px; padding: 24px; }
+.prof-top { display: flex; align-items: center; gap: 18px; }
+.prof-avatar { width: 88px; height: 88px; border-radius: 50%; background: var(--brand-grad); color: #fff; display: grid; place-items: center; font-size: 36px; font-weight: 800; flex: none; box-shadow: 0 5px 16px rgba(120,60,35,.12); }
+.prof-info { flex: 1; min-width: 0; }
 .prof-name { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.prof-name h2 { margin: 0; font-size: 21px; }
+.prof-name h2 { margin: 0; font-size: 22px; }
 .prof-info p { margin: 6px 0 0; }
-.prof-stats { display: flex; gap: 26px; align-items: center; }
-.prof-stats > div { display: flex; flex-direction: column; align-items: center; }
-.prof-stats b { font-size: 21px; color: var(--brand-dark); }
+.prof-meta { letter-spacing: .2px; }
+.prof-stats { display: flex; gap: 28px; align-items: flex-start; flex-wrap: wrap; row-gap: 10px; }
+.prof-stats > div, .prof-stats > button { display: flex; flex-direction: column; align-items: flex-start; }
+.prof-stats b { font-size: 20px; color: var(--text); line-height: 1.25; }
 .prof-stats span { font-size: 12px; color: var(--muted); }
-.prof-actions-left { display: flex; flex-direction: column; gap: 6px; margin-right: 8px; }
+.prof-head .prof-actions { margin-top: 0; }
+.prof-head .prof-actions .btn { border-radius: 999px; padding: 8px 22px; }
+.prof-head .prof-actions .btn.ghost { background: #f2f3f5; border-color: transparent; color: var(--text); }
+.prof-head .prof-actions .btn.ghost:hover { background: #e8e9ec; border-color: transparent; box-shadow: none; }
 .settings-bind { display: flex; gap: 6px; }
 .settings-bind input { flex: 1; min-width: 120px; max-width: 180px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 13px; }
 .settings-bind input:focus { outline: none; border-color: var(--brand); }
@@ -667,8 +673,10 @@ textarea { resize: vertical; min-height: 70px; }
 @media (max-width: 640px) {
   .act-article-body { padding: 18px 16px; }
   .act-title { font-size: 21px; }
-  .prof-head { padding: 18px 16px; gap: 12px; }
-  .prof-stats { width: 100%; justify-content: space-around; }
+  .prof-head { padding: 18px 16px; gap: 14px; }
+  .prof-top { gap: 12px; }
+  .prof-avatar { width: 68px; height: 68px; font-size: 28px; }
+  .prof-stats { gap: 20px; justify-content: flex-start; }
   .prof-post { flex-direction: column; }
   .prof-post-img { width: 100%; height: 180px; }
   .prof-quick { padding: 14px 12px; }
@@ -1208,11 +1216,11 @@ textarea { resize: vertical; min-height: 70px; }
 .prof-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
 .prof-stats { flex-wrap: wrap; row-gap: 10px; }
 .prof-stat {
-  display: flex; flex-direction: column; align-items: center; border: none; background: transparent;
+  display: flex; flex-direction: column; align-items: flex-start; border: none; background: transparent;
   padding: 2px 4px; border-radius: 10px; cursor: pointer; font-family: inherit; transition: background .15s;
 }
 .prof-stat:hover { background: var(--brand-light); }
-.prof-stat b { font-size: 21px; color: var(--brand-dark); }
+.prof-stat b { font-size: 20px; color: var(--text); }
 .prof-stat span { font-size: 12px; color: var(--muted); }
 
 /* 关注者 / 正在关注 列表弹窗 */
@@ -1713,7 +1721,8 @@ h1, h2, h3 { letter-spacing: -.01em; }
 .prof-avatar img, .userbox .avatar img, .conv-avatar img, .chat-avatar img, .bubble-avatar img {
   width: 100%; height: 100%; object-fit: cover; display: block;
 }
-.prof-bio { margin: 7px 0 0 !important; font-size: 14px; color: var(--text); line-height: 1.6; }
+.prof-bio { margin: 0 !important; font-size: 14px; color: var(--text); line-height: 1.6; }
+.prof-bio-empty { margin: 0 !important; }
 .prof-edit-btn { margin-left: auto; }
 .prof-edit-btn + .prof-edit-btn { margin-left: 6px; }
 .edit-avatar-row { display: flex; align-items: center; gap: 14px; padding: 6px 0 4px; }
