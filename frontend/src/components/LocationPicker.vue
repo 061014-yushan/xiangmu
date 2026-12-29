@@ -14,7 +14,6 @@
         <button type="button" @click="clearCoord">清除坐标</button>
       </span>
     </div>
-    <p v-else class="field-hint">点「📍 当前位置」或「🗺 地图选点」标注发现地点，之后大家就能在平台上直接导航到现场。</p>
 
     <Teleport to="body">
       <div v-if="showModal" class="loc-mask" @click.self="closePicker">
@@ -56,7 +55,7 @@ const props = defineProps({
   longitude: { type: [Number, String], default: null },
   label: { type: String, default: '发现地点' },
   title: { type: String, default: '救助地点' },
-  placeholder: { type: String, default: '如：幸福小区 3 号楼下（可点右侧地图定位）' }
+  placeholder: { type: String, default: '如：幸福小区 3 号楼下（可点右侧「当前位置」或「地图选点」定位，方便大家导航到现场）' }
 })
 const emit = defineEmits(['update:modelValue', 'update:latitude', 'update:longitude'])
 const showModal = ref(false), locating = ref(false), searching = ref(false)

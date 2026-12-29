@@ -53,7 +53,7 @@
         <input v-model="f.transfer_contact" maxlength="80" placeholder="如：微信 xxx 或手机号 138xxxxxxxx（会公开展示，便于联系）" />
       </div>
       <LocationPicker v-model="f.found_location" v-model:latitude="f.latitude" v-model:longitude="f.longitude"
-        title="救助现场" placeholder="如：幸福小区 3 号楼下（可点右侧地图定位）" />
+        title="救助现场" placeholder="如：幸福小区 3 号楼下（可点右侧「当前位置」或「地图选点」定位，方便大家导航到现场）" />
       <label>救助阶段（由机构复核）</label>
       <select v-model="f.status" :disabled="!canSetStatus">
         <option value="observed">{{ canSetStatus ? '待救助' : '待救助 · 居民登记默认，后续由机构核实调整' }}</option><option value="rescuing">救助中</option><option value="available">待领养</option>
