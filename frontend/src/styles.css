@@ -1997,27 +1997,32 @@ body { overflow-x: clip; }
 }
 
 
-/* ---------- 首页 Hero：图片铺满整卡、自右向左渐隐到最左，2 秒滑动切换 ---------- */
+/* ---------- 首页 Hero：同社区横幅布局（暖色底左文 + 右侧大图左缘渐隐，2 秒滑动切换） ---------- */
 .hero {
-  position: relative; padding: 0; gap: 0; align-items: stretch; overflow: hidden;
-  min-height: 228px; flex-wrap: nowrap;
+  position: relative; padding: 0; gap: 0; display: block; overflow: hidden;
+  min-height: 236px; background: #f0e9e0;
 }
-.hero .hero-kicker { background: transparent; padding: 0; border-radius: 0; }
+.hero .hero-kicker { background: transparent; padding: 0; border-radius: 0; margin-bottom: 8px; }
+/* 左侧淡爪印水印，呼应社区横幅 */
+.hero::before {
+  content: '🐾'; position: absolute; left: 47%; top: 50%; z-index: 0;
+  transform: translate(-50%, -50%) rotate(-14deg);
+  font-size: 110px; line-height: 1; opacity: .1; pointer-events: none;
+  filter: grayscale(1);
+}
 .hero-copy {
-  position: relative; z-index: 2; max-width: 68%;
-  padding: 26px 28px; display: flex; flex-direction: column; justify-content: center;
+  position: relative; z-index: 2; max-width: 62%; min-height: 236px;
+  padding: 26px 28px; display: flex; flex-direction: column; align-items: flex-start; justify-content: center;
 }
+.hero h2 { color: #2b1d14; }
+.hero p { color: #5c4636; max-width: 28em; }
 .hero-visual {
-  position: absolute; inset: 0; z-index: 1; width: auto; max-width: none;
-  height: auto; align-self: stretch; border-radius: 0; background: transparent;
-  pointer-events: none;
-  -webkit-mask-image: linear-gradient(90deg, rgba(0,0,0,0) 0%, rgba(0,0,0,.05) 10%, rgba(0,0,0,.16) 24%, rgba(0,0,0,.38) 38%, rgba(0,0,0,.66) 52%, rgba(0,0,0,.9) 64%, #000 74%);
-  mask-image: linear-gradient(90deg, rgba(0,0,0,0) 0%, rgba(0,0,0,.05) 10%, rgba(0,0,0,.16) 24%, rgba(0,0,0,.38) 38%, rgba(0,0,0,.66) 52%, rgba(0,0,0,.9) 64%, #000 74%);
-}
-/* 文字区上方叠一层由白到透明的柔光，保证标题/正文在图片渐隐区仍清晰可读 */
-.hero::after {
-  content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none;
-  background: linear-gradient(90deg, rgba(255,255,255,.97) 0%, rgba(255,255,255,.9) 28%, rgba(255,255,255,.62) 46%, rgba(255,255,255,.12) 62%, rgba(255,255,255,0) 72%);
+  position: absolute; right: 0; top: 0; z-index: 1; width: 52%; max-width: none;
+  height: 100%; align-self: auto; border-radius: 0; background: transparent;
+  pointer-events: none; overflow: hidden;
+  /* 左缘 S 形长渐隐：从图片最左 0 柔和过渡到约一半处，与社区横幅一致 */
+  -webkit-mask-image: linear-gradient(90deg, rgba(0,0,0,0) 0%, rgba(0,0,0,.04) 6%, rgba(0,0,0,.13) 13%, rgba(0,0,0,.31) 21%, rgba(0,0,0,.56) 29%, rgba(0,0,0,.81) 37%, rgba(0,0,0,.96) 44%, #000 50%);
+  mask-image: linear-gradient(90deg, rgba(0,0,0,0) 0%, rgba(0,0,0,.04) 6%, rgba(0,0,0,.13) 13%, rgba(0,0,0,.31) 21%, rgba(0,0,0,.56) 29%, rgba(0,0,0,.81) 37%, rgba(0,0,0,.96) 44%, #000 50%);
 }
 .hero-slide {
   position: absolute; inset: 0; z-index: 1;
@@ -2026,20 +2031,21 @@ body { overflow-x: clip; }
   will-change: transform;
 }
 .hero-slide.on { transform: translateX(0); z-index: 2; }
-.hero-slide img { width: 100%; height: 100%; object-fit: cover; object-position: 72% center; display: block; background: #efeae3; }
-@media (max-width: 860px) {
-  .hero { flex-wrap: wrap; min-height: 0; }
-  .hero::after { display: none; }
-  .hero-copy { max-width: none; padding: 20px 18px 16px; }
-  .hero-visual {
-    position: relative; inset: auto; flex: 1 1 100%; width: 100%; max-width: none; height: 170px;
-    -webkit-mask-image: linear-gradient(180deg, rgba(0,0,0,0) 0%, rgba(0,0,0,.55) 20%, #000 46%);
-    mask-image: linear-gradient(180deg, rgba(0,0,0,0) 0%, rgba(0,0,0,.55) 20%, #000 46%);
-  }
-}
+.hero-slide img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 50%; display: block; background: #efeae3; }
 @media (max-width: 640px) {
-  .hero { padding: 0; }
-  .hero-visual { height: 150px; }
+  .hero { min-height: 186px; }
+  .hero::before { font-size: 72px; left: 52%; }
+  .hero-copy { min-height: 186px; max-width: 62%; padding: 16px 0 16px 14px; }
+  .hero .hero-kicker { font-size: 11px; letter-spacing: .02em; margin-bottom: 4px; }
+  .hero h2 { font-size: 17px; margin-bottom: 6px; }
+  .hero p { font-size: 12px; line-height: 1.65; margin-bottom: 10px; }
+  .hero .hero-cta { width: auto; gap: 6px; }
+  .hero .hero-cta .btn { flex: none; padding: 7px 10px; font-size: 12.5px; }
+  .hero-visual {
+    width: 52%;
+    -webkit-mask-image: linear-gradient(90deg, rgba(0,0,0,0) 0%, rgba(0,0,0,.08) 8%, rgba(0,0,0,.28) 18%, rgba(0,0,0,.62) 28%, rgba(0,0,0,.9) 38%, #000 46%);
+    mask-image: linear-gradient(90deg, rgba(0,0,0,0) 0%, rgba(0,0,0,.08) 8%, rgba(0,0,0,.28) 18%, rgba(0,0,0,.62) 28%, rgba(0,0,0,.9) 38%, #000 46%);
+  }
 }
 
 
