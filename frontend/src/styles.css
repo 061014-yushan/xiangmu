@@ -1117,9 +1117,8 @@ textarea { resize: vertical; min-height: 70px; }
 .pd-title { margin: 10px 0 12px; font-size: 22px; line-height: 1.45; }
 .pd-content { white-space: pre-wrap; font-size: 15px; line-height: 1.85; color: #3c4348; margin: 0 0 16px; }
 .pd-meta { padding-top: 12px; border-top: 1px solid var(--line); }
-.pd-counts .act-btn { cursor: default; }
-.pd-counts .act-btn:hover { border-color: var(--line); color: var(--muted); }
-.pd-counts .act-btn.liked { border-color: var(--brand); color: var(--brand-dark); }
+.pd-counts .act-btn:hover { border-color: var(--brand); color: var(--brand-dark); }
+.pd-counts .act-btn.liked { border-color: var(--brand); color: var(--brand-dark); background: var(--brand-light); }
 .pd-comments { padding: 18px 24px 20px; }
 .pd-c-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
 .pd-c-head b { font-size: 16px; }
@@ -1127,7 +1126,16 @@ textarea { resize: vertical; min-height: 70px; }
 .pd-clist { border-top: none; margin-top: 14px; padding-top: 0; }
 .pd-bottom { border-top: 1px dashed var(--line); margin-top: 16px; padding-top: 14px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .pd-input-row { display: flex; gap: 8px; flex: 1; min-width: 220px; }
-.pd-input-row input { flex: 1; }
+.pd-input-row input { flex: 1; transition: border-color .2s, box-shadow .2s; }
+.pd-input-row input.input-flash {
+  border-color: var(--brand);
+  font-weight: 700;
+  animation: inputFlash 0.8s ease-in-out 2;
+}
+@keyframes inputFlash {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(223,108,56,0); font-weight: 400; }
+  35%, 65% { box-shadow: 0 0 0 4px var(--brand-light), 0 0 0 1.5px var(--brand); font-weight: 700; }
+}
 .pd-login-tip { flex: 1; }
 .pd-like-btn { flex: none; }
 @media (max-width: 640px) {

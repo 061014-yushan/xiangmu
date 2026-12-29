@@ -82,8 +82,11 @@ function hotScore(c) {
 function sortComments(rows) {
   return rows.sort((a, b) => hotScore(b) - hotScore(a) || b.id - a.id)
 }
-function commentsOf(postId) {
-  return sortComments(db.prepare(`${COMMENT_SELECT} WHERE c.post_id=? ORDER BY c.created_at DESC, c.id DESC LIMIT 100`).all(postId))
+function commentsOf(postId, viewerId) {
+  const rows = db.prepare(`${COMMENT_SELECT} WHERE c.post_id=? ORDER BY c.created_at DESC, c.id DESC LIMIT 100`).all(postId)
+  const likedStmt = viewerId ? db.prepare('SELECT 1 AS x FROM comment_likes WHERE comment_id=? AND user_id=?') : null
+  for (const r of rows) r.liked = likedStmt ? !!likedStmt.get(r.id, viewerId) : false
+  return sortComments(rows)
 }
 
 // ---------- 接口 ----------
@@ -150,7 +153,7 @@ router.get('/community/posts/:id', authOptional, (req, res) => {
     db.prepare(`INSERT INTO post_views(user_id,post_id,viewed_at) VALUES(?,?,datetime('now','localtime'))
       ON CONFLICT(user_id,post_id) DO UPDATE SET viewed_at=excluded.viewed_at`).run(req.user.id, post.id)
   }
-  res.json({ code: 0, message: 'ok', data: { post, comments: commentsOf(post.id) } })
+  res.json({ code: 0, message: 'ok', data: { post, comments: commentsOf(post.id, req.user && req.user.id) } })
 })
 
 // 4. 发布动态（需登录 + 已实名；自动分类：标签优先，无标签时按图片识别）
@@ -218,7 +221,7 @@ router.post('/community/posts/:id/comments', authRequired, verifiedRequired('涉
   const info = db.prepare('INSERT INTO post_comments(post_id,author_id,content) VALUES(?,?,?)')
     .run(post.id, req.user.id, text)
   const comment = db.prepare(`${COMMENT_SELECT} WHERE c.id=?`).get(info.lastInsertRowid)
-  res.json({ code: 0, message: 'ok', data: { comment, comments: commentsOf(post.id) } })
+  res.json({ code: 0, message: 'ok', data: { comment, comments: commentsOf(post.id, req.user.id) } })
 })
 
 // 7. 评论点赞 / 取消点赞（一人一赞，登录即可）
@@ -243,7 +246,7 @@ router.delete('/community/posts/:id/comments/:cid', authRequired, (req, res) => 
   if (!c || c.post_id !== Number(req.params.id)) return res.status(404).json({ code: 404, message: '评论不存在' })
   if (c.author_id !== req.user.id) return res.status(403).json({ code: 403, message: '只能删除自己的评论' })
   db.prepare('DELETE FROM post_comments WHERE id=?').run(c.id)
-  res.json({ code: 0, message: '已删除', data: { comments: commentsOf(c.post_id) } })
+  res.json({ code: 0, message: '已删除', data: { comments: commentsOf(c.post_id, req.user.id) } })
 })
 
 module.exports = router

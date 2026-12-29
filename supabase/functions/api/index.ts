@@ -351,7 +351,7 @@ interface Ctx {
 function handleRoot() {
   return ok({
     name: '毛孩之家 · 社区宠物救助与领养平台 API',
-    version: '2.1.1',
+    version: '2.1.2',
     time: now(),
     storageBucket: STORAGE_BUCKET,
     endpoints: ['/health', '/animals', '/animals/meta/summary', '/applications/mine', '/followups', '/stats/overview',
@@ -828,12 +828,17 @@ function hotScore(c: { likes?: unknown; created_at?: unknown }): number {
   const ageHours = Math.max(0, (Date.now() - (isNaN(t) ? 0 : t)) / 3600000)
   return (Number(c.likes || 0) * 6 + 2) / Math.pow(ageHours + 2, 1.2)
 }
-async function commentsOf(postId: number) {
+async function commentsOf(postId: number, meId: number | null = null) {
   const rows = await dbSelect('post_comments', {
     select: 'id,author_id,content,likes,created_at', post_id: `eq.${postId}`, order: 'created_at.desc,id.desc', limit: 100
   })
   const umap = await getUsersByIds(rows.map((c) => c.author_id))
-  const list = rows.map((c) => ({ ...c, author_name: umap.get(Number(c.author_id))?.name ?? null }))
+  let likedSet = new Set<number>()
+  if (meId && rows.length) {
+    const mine = await dbSelect('comment_likes', { select: 'comment_id', user_id: `eq.${meId}`, comment_id: inList(rows.map((c) => c.id)) })
+    likedSet = new Set(mine.map((r: any) => Number(r.comment_id)))
+  }
+  const list = rows.map((c) => ({ ...c, author_name: umap.get(Number(c.author_id))?.name ?? null, liked: likedSet.has(Number(c.id)) }))
   return list.sort((a, b) => hotScore(b) - hotScore(a) || Number(b.id) - Number(a.id))
 }
 
@@ -958,7 +963,7 @@ async function handleCommunityPostDetail(ctx: Ctx) {
     if (seen) await dbUpdate('post_views', { user_id: `eq.${me.id}`, post_id: `eq.${id}` }, { viewed_at: now() }, 'user_id,post_id')
     else await dbInsert('post_views', { user_id: me.id, post_id: id, viewed_at: now() })
   }
-  const comments = await commentsOf(id)
+  const comments = await commentsOf(id, me?.id ?? null)
   return ok({ post, comments })
 }
 
@@ -1035,7 +1040,7 @@ async function handleCommunityCommentCreate(ctx: Ctx) {
   const [row] = await dbInsert('post_comments', { post_id: id, author_id: u.id, content: text })
   const umap = await getUsersByIds([u.id])
   const comment = { ...row, author_name: umap.get(u.id)?.name ?? null }
-  return ok({ comment, comments: await commentsOf(id) })
+  return ok({ comment, comments: await commentsOf(id, u.id) })
 }
 
 async function handleCommunityCommentLike(ctx: Ctx) {
@@ -1066,7 +1071,7 @@ async function handleCommunityCommentDelete(ctx: Ctx) {
   if (Number(c.author_id) !== u.id) throw new HttpError(403, '只能删除自己的评论')
   await dbDelete('comment_likes', { comment_id: `eq.${cid}` })
   await dbDelete('post_comments', { id: `eq.${cid}` })
-  return ok({ comments: await commentsOf(postId) }, '已删除')
+  return ok({ comments: await commentsOf(postId, u.id) }, '已删除')
 }
 
 // ---------------------------------- 毛孩日记（updates） ----------------------------------

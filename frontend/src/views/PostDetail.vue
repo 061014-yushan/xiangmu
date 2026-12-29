@@ -31,9 +31,13 @@
           </template>
           <span class="muted">{{ fmtTime(post.created_at) }}</span>
           <span class="post-acts pd-counts">
-            <span class="act-btn static">💬 {{ comments.length }}</span>
-            <span class="act-btn static" :class="{ liked: !!liked }">{{ liked ? '❤️' : '🤍' }} {{ post.likes }}</span>
-            <span class="act-btn static" :class="{ liked: !!favorited }">{{ favorited ? '⭐' : '☆' }} {{ post.favorites || 0 }}</span>
+            <button type="button" class="act-btn" title="写评论" @click="focusComment">💬 {{ comments.length }}</button>
+            <button type="button" class="act-btn" :class="{ liked: !!liked }" title="点赞 / 取消点赞" @click="doLike">
+              {{ liked ? '❤️' : '🤍' }} {{ post.likes }}
+            </button>
+            <button type="button" class="act-btn" :class="{ liked: !!favorited }" title="收藏 / 取消收藏" @click="doFavorite">
+              {{ favorited ? '⭐' : '☆' }} {{ post.favorites || 0 }}
+            </button>
           </span>
         </div>
       </div>
@@ -64,7 +68,7 @@
             </div>
             <p class="c-text">{{ c.content }}</p>
             <div class="c-acts">
-              <button type="button" class="c-like" :class="{ liked: !!cLiked[c.id] }" @click="likeComment(c)">
+              <button type="button" class="c-like" :class="{ liked: !!cLiked[c.id] }" :aria-pressed="!!cLiked[c.id]" :title="cLiked[c.id] ? '取消点赞' : '点赞这条评论'" @click.stop="likeComment(c)">
                 {{ cLiked[c.id] ? '❤️' : '🤍' }} {{ c.likes || 0 }}
               </button>
               <button v-if="auth.user && auth.user.id === c.author_id" type="button" class="c-del-text" @click="delTarget = c">删除</button>
@@ -76,19 +80,13 @@
 
       <div class="pd-bottom">
         <div v-if="auth.isLoggedIn && auth.verified" class="pd-input-row">
-          <input v-model="cText" placeholder="友善评论，给毛孩一点温暖…" maxlength="300" @keyup.enter="doComment" />
+          <input ref="commentInput" v-model="cText" :class="{ 'input-flash': inputFlash }" placeholder="友善评论，给毛孩一点温暖…" maxlength="300" @keyup.enter="doComment" />
           <button class="btn" :disabled="!cText.trim() || sending" @click="doComment">{{ sending ? '发送中…' : '发表评论' }}</button>
         </div>
         <div v-else class="muted small pd-login-tip">
           <template v-if="auth.isLoggedIn">完成实名认证后可评论　<router-link to="/verify">去实名 →</router-link></template>
           <template v-else>登录并完成实名认证后可评论　<router-link to="/login">去登录 →</router-link></template>
         </div>
-        <button class="act-btn pd-like-btn" :class="{ liked: !!liked }" :disabled="liking" @click="doLike">
-          {{ liked ? '❤️' : '🤍' }} {{ liked ? '已点赞' : '点赞这条动态' }} · {{ post.likes }}
-        </button>
-        <button class="act-btn pd-like-btn" :class="{ liked: !!favorited }" :disabled="favoriting" @click="doFavorite">
-          {{ favorited ? '⭐' : '☆' }} {{ favorited ? '已收藏' : '收藏这条动态' }} · {{ post.favorites || 0 }}
-        </button>
       </div>
     </div>
 
@@ -135,6 +133,9 @@ const cLiked = ref({})
 const delTarget = ref(null)
 const deleting = ref(false)
 const viewer = ref('')
+const commentInput = ref(null)
+const inputFlash = ref(false)
+let flashTimer = null
 const followingSet = ref({})
 const followBusy = ref({})
 
@@ -163,7 +164,7 @@ async function load() {
   try {
     const d = (await Community.post(route.params.id)).data
     post.value = d.post
-    comments.value = d.comments || []
+    applyComments(d.comments || [])
     liked.value = !!d.post.liked
     favorited.value = !!d.post.favorited
   } catch (e) {
@@ -173,29 +174,69 @@ async function load() {
   }
 }
 
+// 点赞 / 收藏：先即时切换界面，再按序同步到服务端；快速连点也不丢状态
+let likeSeq = 0
+let favSeq = 0
+let likeChain = Promise.resolve()
+let favChain = Promise.resolve()
 async function doLike() {
   if (!auth.isLoggedIn) { router.push(loginRedirect()); return }
-  if (liking.value) return
-  liking.value = true
-  try {
-    const d = (await Community.like(post.value.id)).data
-    post.value.likes = d.likes
-    liked.value = !!d.liked
-  } catch { /* 统一提示 */ }
-  liking.value = false
+  const seq = ++likeSeq
+  const optimistic = !liked.value
+  liked.value = optimistic
+  post.value.likes = Math.max(0, Number(post.value.likes || 0) + (optimistic ? 1 : -1))
+  likeChain = likeChain.then(async () => {
+    try {
+      const d = (await Community.like(post.value.id)).data
+      if (seq === likeSeq) { liked.value = !!d.liked; post.value.likes = d.likes }
+    } catch {
+      if (seq === likeSeq) {
+        liked.value = !optimistic
+        post.value.likes = Math.max(0, Number(post.value.likes || 0) + (optimistic ? -1 : 1))
+      }
+    }
+  })
 }
 async function doFavorite() {
   if (!auth.isLoggedIn) { router.push(loginRedirect()); return }
-  if (favoriting.value) return
-  favoriting.value = true
-  try {
-    const d = (await Community.favorite(post.value.id)).data
-    post.value.favorites = d.favorites
-    favorited.value = !!d.favorited
-    toast(d.favorited ? '已收藏，可在个人主页查看' : '已取消收藏', 'ok')
-  } catch { /* 统一提示 */ }
-  favoriting.value = false
+  const seq = ++favSeq
+  const optimistic = !favorited.value
+  favorited.value = optimistic
+  post.value.favorites = Math.max(0, Number(post.value.favorites || 0) + (optimistic ? 1 : -1))
+  favChain = favChain.then(async () => {
+    try {
+      const d = (await Community.favorite(post.value.id)).data
+      if (seq === favSeq) { favorited.value = !!d.favorited; post.value.favorites = d.favorites }
+      toast(d.favorited ? '已收藏，可在个人主页查看' : '已取消收藏', 'ok')
+    } catch {
+      if (seq === favSeq) {
+        favorited.value = !optimistic
+        post.value.favorites = Math.max(0, Number(post.value.favorites || 0) + (optimistic ? -1 : 1))
+      }
+    }
+  })
 }
+function focusComment() {
+  const el = commentInput.value
+  if (!el) {
+    // 未登录或未实名时没有输入框，滚动到评论区提示
+    const box = document.getElementById('comments')
+    if (box) box.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    return
+  }
+  el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  setTimeout(() => {
+    el.focus({ preventScroll: true })
+    inputFlash.value = false
+    if (flashTimer) clearTimeout(flashTimer)
+    // 重启动画
+    requestAnimationFrame(() => {
+      inputFlash.value = true
+      flashTimer = setTimeout(() => { inputFlash.value = false }, 1600)
+    })
+  }, 260)
+}
+
 async function doComment() {
   const text = cText.value.trim()
   if (!text || sending.value) return
@@ -203,7 +244,7 @@ async function doComment() {
   try {
     const d = (await Community.comment(post.value.id, { content: text })).data
     cText.value = ''
-    comments.value = d.comments || []
+    applyComments(d.comments || [])
     post.value.comments = comments.value.length
     toast('评论已发布', 'ok')
     setTimeout(() => {
@@ -213,22 +254,45 @@ async function doComment() {
   } catch { /* 统一提示 */ }
   sending.value = false
 }
+// 评论点赞：点一下即切换（乐观更新），按评论串行同步，失败回滚；不整页重拉、不打乱当前顺序
+const cLikeSeq = {}
+const cLikeChain = {}
+function applyComments(list) {
+  comments.value = list
+  const map = {}
+  for (const c of list) map[c.id] = !!c.liked
+  cLiked.value = map
+}
 async function likeComment(c) {
   if (!auth.isLoggedIn) { router.push(loginRedirect()); return }
-  try {
-    const d = (await Community.likeComment(post.value.id, c.id)).data
-    cLiked.value[c.id] = d.liked
-    const fresh = (await Community.post(post.value.id)).data
-    comments.value = fresh.comments || []
-    post.value.comments = comments.value.length
-  } catch { /* 统一提示 */ }
+  const id = c.id
+  const seq = (cLikeSeq[id] = (cLikeSeq[id] || 0) + 1)
+  const optimistic = !cLiked.value[id]
+  cLiked.value[id] = optimistic
+  c.likes = Math.max(0, Number(c.likes || 0) + (optimistic ? 1 : -1))
+  cLikeChain[id] = (cLikeChain[id] || Promise.resolve()).then(async () => {
+    try {
+      const d = (await Community.likeComment(post.value.id, id)).data
+      if (seq === cLikeSeq[id]) {
+        cLiked.value[id] = !!d.liked
+        const target = comments.value.find((x) => x.id === id)
+        if (target) target.likes = d.likes
+      }
+    } catch {
+      if (seq === cLikeSeq[id]) {
+        cLiked.value[id] = !optimistic
+        const target = comments.value.find((x) => x.id === id)
+        if (target) target.likes = Math.max(0, Number(target.likes || 0) + (optimistic ? -1 : 1))
+      }
+    }
+  })
 }
 async function confirmDel() {
   if (!delTarget.value) return
   deleting.value = true
   try {
     const d = (await Community.delComment(post.value.id, delTarget.value.id)).data
-    comments.value = d.comments || []
+    applyComments(d.comments || [])
     post.value.comments = comments.value.length
     delTarget.value = null
     toast('评论已删除', 'ok')
