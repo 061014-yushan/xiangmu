@@ -557,13 +557,41 @@ async function handleAnimalSummary() {
     topics[r.topic] = (topics[r.topic] || 0) + 1
     adoption[r.adoption_type] = (adoption[r.adoption_type] || 0) + 1
   }
-  return ok({ topics, adoption })
+  // 热门封面：按「浏览量 + 领养申请数」综合热度，取前 5 张有封面的毛孩图片（守护驿站「全部」卡片轮播用）
+  let hotCovers: string[] = []
+  try {
+    const covers = await dbSelect('animals', {
+      select: 'id,cover_image,views', cover_image: 'not.is.null', status: 'neq.closed', limit: 50
+    })
+    const withImg = covers.filter((c: any) => c.cover_image)
+    if (withImg.length) {
+      const apps = await dbSelect('adoption_applications', {
+        select: 'animal_id', animal_id: inList(withImg.map((c: any) => c.id))
+      })
+      const cnt = new Map<number, number>()
+      for (const a of apps) cnt.set(Number(a.animal_id), (cnt.get(Number(a.animal_id)) || 0) + 1)
+      hotCovers = withImg
+        .map((c: any) => ({
+          url: String(c.cover_image),
+          id: Number(c.id),
+          score: Number(c.views || 0) * 2 + (cnt.get(Number(c.id)) || 0) * 8
+        }))
+        .sort((a: any, b: any) => b.score - a.score || a.id - b.id)
+        .slice(0, 5)
+        .map((x: any) => x.url)
+    }
+  } catch (e) {
+    console.warn('[animals] 热门封面计算失败，忽略:', (e as Error)?.message)
+  }
+  return ok({ topics, adoption, hotCovers })
 }
 
 async function handleAnimalDetail(ctx: Ctx) {
   const id = parseInt(ctx.params.id)
   const a = (await dbSelect('animals', { id: `eq.${id}`, limit: 1 }))[0]
   if (!a) throw new HttpError(404, '动物不存在')
+  // 浏览量 +1：用于「全部」卡片的热门封面排序（失败不影响详情返回）
+  dbUpdate('animals', { id: `eq.${id}` }, { views: Number((a as any).views || 0) + 1 }, 'id').catch(() => {})
   const records = await dbSelect('rescue_records', {
     select: 'id,action,description,image_path,created_at,rescuer_id', animal_id: `eq.${id}`, order: 'created_at.desc'
   })

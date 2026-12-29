@@ -2026,3 +2026,8 @@ body { overflow-x: clip; }
   .hero { padding: 0; }
   .hero-visual { height: 150px; }
 }
+
+
+/* 「全部」专题卡片使用热门封面轮播时的选中态覆盖（白描边，与橙色纯色版一致） */
+.topic-card-all.has-img.on { border-color: #fff; box-shadow: 0 0 0 3px rgba(217,99,48,.32), var(--shadow-hover); }
+.topic-card-all.has-img .topic-n { color: #fff; background: rgba(0,0,0,.34); border-color: rgba(255,255,255,.32); }

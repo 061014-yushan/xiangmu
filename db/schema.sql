@@ -58,7 +58,8 @@ CREATE TABLE IF NOT EXISTS animals (
   topic           TEXT    NOT NULL DEFAULT 'stray' CHECK (topic IN ('stray','home','exotic')),
   -- 领养方式：stray 流浪领养 / transfer 转让领养（主人无力抚养，转给他人）
   adoption_type   TEXT    NOT NULL DEFAULT 'stray' CHECK (adoption_type IN ('stray','transfer')),
-  transfer_contact TEXT                                     -- 转让领养联系人 / 电话（便于联系）
+  transfer_contact TEXT,                                    -- 转让领养联系人 / 电话（便于联系）
+  views           INTEGER NOT NULL DEFAULT 0               -- 浏览量（用于「全部」专题卡片热门封面排序）
 );
 CREATE INDEX IF NOT EXISTS idx_animals_status_type ON animals(status, type);
 CREATE INDEX IF NOT EXISTS idx_animals_location    ON animals(found_location);
