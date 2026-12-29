@@ -574,7 +574,7 @@ async function openChat() {
 
 // 关注者 / 正在关注列表
 const fl = ref({ show: false, type: 'followers', list: [], total: 0, loading: false })
-const flTitle = computed(() => fl.value.type === 'followers' ? '粉丝' : '正在关注')
+const flTitle = computed(() => fl.value.type === 'followers' ? '粉丝' : '关注')
 async function openFollowList(type) {
   if (type === 'followers' && followersHidden.value) {
     fl.value = { show: true, type, list: [], total: 0, loading: false }
