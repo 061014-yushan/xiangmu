@@ -60,7 +60,7 @@
 
       <!-- 背景图操作按钮：放在内容层之上，避免被 .prof-body 遮挡无法点击 -->
       <div v-if="isMe" class="prof-cover-acts">
-        <button type="button" class="prof-cover-btn" :disabled="coverBusy" @click="pickCover">
+        <button type="button" class="prof-cover-btn" :disabled="coverBusy" @click="openCoverPicker">
           {{ coverBusy ? '处理中…' : '🖼 更换背景' }}
         </button>
       </div>
@@ -204,6 +204,32 @@
       </div>
     </div>
 
+    <!-- 选择背景图弹窗（仅本人）：使用系统默认背景，或上传本地图片 -->
+    <div v-if="showCoverPick" class="modal-mask" @click.self="closeCoverPick">
+      <div class="modal cover-pick-modal">
+        <div class="pm-head">
+          <div class="pm-logo">🖼</div>
+          <div class="pm-titles"><h3>更换主页背景</h3><p>可以选择系统默认背景，也可以上传一张喜欢的图片</p></div>
+          <button type="button" class="pm-x" :disabled="coverBusy" @click="closeCoverPick">✕</button>
+        </div>
+        <div class="cover-pick-grid">
+          <button type="button" class="cover-pick-item" :class="{ active: !d.user.cover }" :disabled="coverBusy" @click="useDefaultCover">
+            <span class="cover-pick-thumb">
+              <img :src="defaultCover" alt="系统默认背景" />
+              <em v-if="!d.user.cover" class="cover-pick-tag">当前使用</em>
+            </span>
+            <span class="cover-pick-name">系统默认背景</span>
+            <span class="cover-pick-sub">平台统一提供的暖橙爪印背景</span>
+          </button>
+          <button type="button" class="cover-pick-item" :disabled="coverBusy" @click="pickCover">
+            <span class="cover-pick-thumb up"><span class="cover-pick-plus">＋</span></span>
+            <span class="cover-pick-name">上传图片</span>
+            <span class="cover-pick-sub">从本地选一张图，可框选要展示的部分</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
     <!-- 背景图框选弹窗（仅本人）：按主页背景区域比例框取要展示的部分 -->
     <div v-if="showCrop" class="modal-mask" @click.self="closeCrop">
       <div class="modal cover-crop-modal">
@@ -228,6 +254,7 @@
           </div>
         </div>
         <div class="m-foot">
+          <button type="button" class="cover-default-link" :disabled="coverBusy" @click="useDefaultCover">改用系统默认背景</button>
           <button type="button" class="btn ghost" :disabled="coverBusy" @click="closeCrop">取消</button>
           <button type="button" class="btn" :disabled="coverBusy || !cropNatural.w" @click="confirmCrop">{{ coverBusy ? '上传中…' : '设为背景' }}</button>
         </div>
@@ -460,6 +487,7 @@ const viewer = ref('')
 // 选图后弹出框选弹窗：裁剪框比例 = 当前资料卡实际宽高比，可拖动 / 滚轮或滑杆缩放，确认后裁剪上传
 const coverInput = ref(null)
 const coverBusy = ref(false)
+const showCoverPick = ref(false)
 const showCrop = ref(false)
 const cropStage = ref(null)
 const cropImg = ref(null)
@@ -473,8 +501,38 @@ const cropOriginal = ref(null)
 const cropObjectUrl = ref('')
 let cropDrag = null
 
+function openCoverPicker() {
+  if (coverBusy.value) return
+  showCoverPick.value = true
+}
+
+function closeCoverPick() {
+  if (coverBusy.value) return
+  showCoverPick.value = false
+}
+
 function pickCover() {
+  if (coverBusy.value) return
   coverInput.value?.click()
+}
+
+// 使用系统默认背景：把 cover 置空（后端会清掉自定义背景）
+async function useDefaultCover() {
+  if (coverBusy.value) return
+  if (!d.value?.user?.cover) {
+    showCoverPick.value = false
+    return
+  }
+  coverBusy.value = true
+  try {
+    const updated = (await Users.updateMe({ cover: null })).data
+    auth.applyUser(updated)
+    if (d.value) Object.assign(d.value.user, { cover: updated.cover ?? null })
+    showCoverPick.value = false
+    closeCrop()
+    toast('已使用系统默认背景', 'ok')
+  } catch { /* 统一提示 */ }
+  coverBusy.value = false
 }
 
 function cropScale() {
@@ -590,6 +648,7 @@ function onCoverFile(e) {
   cropOffset.value = { x: 0, y: 0 }
   cropNatural.value = { w: 0, h: 0 }
   cropStageSize.value = { w: 0, h: 0 }
+  showCoverPick.value = false
   showCrop.value = true
   nextTick(measureCropStage)
 }
