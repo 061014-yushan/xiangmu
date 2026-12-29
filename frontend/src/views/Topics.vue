@@ -131,7 +131,7 @@ const diaryTab = computed(() => (route.query.dtab === 'adopter' ? 'adopter' : 'c
 
 const counts = ref({ stray: 0, home: 0, exotic: 0 })
 const statusCounts = ref({ observed: 0, rescuing: 0, available: 0, adopted: 0 })
-const q = reactive({ keyword: '', type: '', status: '', page: 1, pageSize: 9 })
+const q = reactive({ keyword: '', type: '', status: '', page: 1, pageSize: 12 })
 const list = ref([]), total = ref(0), loading = ref(true)
 
 const rescuedCount = computed(() => (statusCounts.value.rescuing || 0) + (statusCounts.value.available || 0) + (statusCounts.value.adopted || 0))
