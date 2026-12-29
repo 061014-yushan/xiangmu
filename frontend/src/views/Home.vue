@@ -31,7 +31,6 @@
           <p>按专题查看毛孩档案与救助日记</p>
         </div>
         <div class="topic-strip-acts">
-          <router-link to="/rescues/new" class="btn sm">＋ 救助登记</router-link>
           <router-link to="/topics" class="btn ghost sm">查看全部 →</router-link>
         </div>
       </div>
