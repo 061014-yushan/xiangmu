@@ -36,8 +36,6 @@
         <button type="button" class="prof-stat" title="查看关注" @click="openFollowList('following')">
           <b>{{ d.following ?? 0 }}</b><span>关注</span>
         </button>
-        <div><b>{{ d.counts.posts }}</b><span>社区动态</span></div>
-        <div><b>{{ d.counts.updates }}</b><span>救助日记</span></div>
         <div v-if="isMe" class="prof-stats-actions">
           <button type="button" class="btn sm ghost" @click="openEdit">编辑资料</button>
           <button type="button" class="btn sm ghost" @click="openSettings">设置</button>
