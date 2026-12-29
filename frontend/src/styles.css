@@ -1935,3 +1935,14 @@ body { overflow-x: clip; }
 .topic-card.has-img .topic-reg:hover { background: #fff; color: var(--brand-dark); }
 .rescue-topic-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 4px 0 10px; padding: 9px 12px; border-radius: var(--radius-sm); background: #faf7f2; border: 1px solid #eee4d8; }
 .rescue-topic-label { font-size: 13px; font-weight: 700; color: var(--muted); }
+
+
+/* ---------- 领养申请入口更明显 ---------- */
+.ac-cta { color: var(--brand); font-weight: 600; white-space: nowrap; }
+.ac-cta.primary {
+  color: #fff; background: var(--brand-grad); padding: 3px 10px; border-radius: 999px;
+  box-shadow: 0 2px 8px rgba(217,99,48,.3);
+}
+.apply-box h3 { margin: 0 0 8px; }
+.apply-login { margin-top: 4px; }
+.apply-closed { margin-top: 16px; line-height: 1.7; }

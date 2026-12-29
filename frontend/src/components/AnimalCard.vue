@@ -20,7 +20,9 @@
       </div>
       <div class="foot">
         <span class="small muted">{{ animal.pending_count > 0 ? animal.pending_count + ' 人申请中' : '—' }}</span>
-        <span class="small" style="color:var(--brand)">{{ animal.adoption_type === 'transfer' ? '联系转让 →' : '查看详情 →' }}</span>
+        <span class="small ac-cta" :class="{ primary: animal.status === 'available' && animal.adoption_type !== 'transfer' }">
+          {{ animal.status === 'available' ? (animal.adoption_type === 'transfer' ? '联系转让 →' : '申请领养 →') : '查看详情 →' }}
+        </span>
       </div>
     </div>
   </router-link>

@@ -7,6 +7,7 @@
       </div>
       <div class="topics-hero-acts">
         <router-link :to="topic ? '/rescues/new?topic=' + topic : '/rescues/new'" class="btn">＋ 救助登记</router-link>
+        <router-link to="/topics?status=available&adoption_type=stray" class="btn ghost">🐾 申请领养</router-link>
         <router-link to="/rescues" class="btn ghost">我的救助</router-link>
       </div>
     </div>
@@ -136,7 +137,7 @@ const diaryTab = computed(() => (route.query.dtab === 'adopter' ? 'adopter' : 'c
 
 const counts = ref({ stray: 0, home: 0, exotic: 0 })
 const statusCounts = ref({ observed: 0, rescuing: 0, available: 0, adopted: 0 })
-const q = reactive({ keyword: '', type: '', status: '', page: 1, pageSize: 12 })
+const q = reactive({ keyword: '', type: '', status: STATUS_TILES.some((s) => s.key === route.query.status) ? String(route.query.status) : '', page: 1, pageSize: 12 })
 const list = ref([]), total = ref(0), loading = ref(true)
 
 const rescuedCount = computed(() => (statusCounts.value.rescuing || 0) + (statusCounts.value.available || 0) + (statusCounts.value.adopted || 0))
@@ -189,6 +190,7 @@ function syncQuery() {
   const query = { ...route.query }
   if (topic.value) query.topic = topic.value; else delete query.topic
   if (adoption.value) query.adoption_type = adoption.value; else delete query.adoption_type
+  if (q.status) query.status = q.status; else delete query.status
   if (tab.value === 'diary') query.tab = 'diary'; else delete query.tab
   router.replace({ query })
 }
@@ -211,9 +213,10 @@ function setAdoption(a) { if (adoption.value === a) return; adoption.value = a; 
 watch(() => q.page, load)
 watch(() => route.query, (nq) => {
   const t = pickTopic(nq.topic), a = pickAdoption(nq.adoption_type), tb = pickTab(nq.tab)
-  const changed = t !== topic.value || a !== adoption.value || tb !== tab.value
+  const st = STATUS_TILES.some((s) => s.key === nq.status) ? String(nq.status) : ''
+  const changed = t !== topic.value || a !== adoption.value || tb !== tab.value || st !== q.status
   if (!changed) return
-  topic.value = t; adoption.value = a; tab.value = tb; q.page = 1
+  topic.value = t; adoption.value = a; tab.value = tb; q.status = st; q.page = 1
   load(); loadStatusCounts()
 })
 

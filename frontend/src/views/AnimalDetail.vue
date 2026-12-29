@@ -36,8 +36,11 @@
           </div>
         </div>
       </template>
-      <h3 v-else>流浪领养 · 我想领养</h3>
-      <p v-if="!auth.isLoggedIn" class="muted">请先 <router-link to="/login">登录</router-link> 后再提交领养申请。</p>
+      <h3 v-else>领养申请 · 在线提交</h3>
+      <div v-if="!auth.isLoggedIn" class="apply-login">
+        <p class="muted" style="margin:0 0 10px">登录后即可填写养宠情况、提交领养申请，并可在「我的申请」里查看审核进度。</p>
+        <router-link :to="{ path: '/login', query: { redirect: route.fullPath } }" class="btn">登录后申请领养</router-link>
+      </div>
       <form v-else-if="!submitted" @submit.prevent="apply">
         <label>申请理由（养宠经验、居住情况等）</label>
         <textarea v-model="f.reason" placeholder="请说明你适合的养宠条件"></textarea>
@@ -47,7 +50,12 @@
       </form>
       <div v-else class="alert info">申请已提交，请等待管理员审核。<router-link to="/my/applications">点此查看「我的申请」进度 →</router-link></div>
     </div>
-    <div v-else-if="a.pendingCount > 0" class="alert warn" style="margin-top:16px">该动物有 {{ a.pendingCount }} 位居民正在申请领养。</div>
+    <div v-else class="alert info apply-closed">
+      <template v-if="a.status === 'adopted'">这只毛孩已经找到温暖的家，暂时不再接受领养申请。</template>
+      <template v-else>该毛孩目前处于「{{ statusText }}」阶段，暂未开放领养申请；状态更新为「待领养」后，详情页会在这里显示「领养申请」入口。</template>
+      <router-link v-if="a.status !== 'adopted'" to="/topics?status=available&adoption_type=stray" style="margin-left:6px">看看其他待领养的毛孩 →</router-link>
+    </div>
+    <div v-if="a.status === 'available' && a.pendingCount > 0" class="alert warn" style="margin-top:16px">该动物有 {{ a.pendingCount }} 位居民正在申请领养。</div>
 
     <div class="section"><h3>救助时间线</h3>
       <EmptyState v-if="!a.timeline.length" text="暂无救助记录" />
@@ -71,6 +79,7 @@ const route = useRoute(), auth = useAuthStore()
 const a = ref(null), f = reactive({ reason: '', contact: '' })
 const imgOk = ref(true)
 const loading = ref(false), submitted = ref(false)
+const statusText = computed(() => ({ observed: '未救助', rescuing: '救助中', available: '待领养', adopted: '已领养' }[a.value?.status] || a.value?.status || ''))
 const tel = computed(() => {
   const m = String(a.value?.transfer_contact || '').match(/1[3-9]\d{9}/)
   return m ? m[0] : ''
