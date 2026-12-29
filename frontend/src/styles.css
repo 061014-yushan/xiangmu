@@ -1685,14 +1685,16 @@ textarea { resize: vertical; min-height: 70px; }
 .hero p { margin: 0 0 18px; color: var(--muted); font-size: 14px; line-height: 1.75; max-width: 520px; }
 .hero .hero-cta { margin-left: 0; display: flex; gap: 10px; flex-wrap: wrap; }
 .hero-visual {
-  flex: 0 0 340px; display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 8px; height: 186px; overflow: hidden; border-radius: 10px;
+  position: relative; flex: 0 0 340px; height: 186px; overflow: hidden; border-radius: 10px;
+  background: #efeae3;
 }
-.hero-visual img {
+.hero-slide {
+  position: absolute; inset: 0; opacity: 0; transition: opacity .55s ease;
+}
+.hero-slide.on { opacity: 1; }
+.hero-slide img {
   width: 100%; height: 100%; object-fit: cover; display: block; background: #efeae3;
 }
-.hero-visual img:first-child { grid-row: 1 / 3; }
 
 /* 模块标题节奏 */
 .section-head, .act-section-head, .topic-strip-head { margin-top: 28px; margin-bottom: 14px; }

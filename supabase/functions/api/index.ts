@@ -1932,6 +1932,56 @@ async function handleVideoTopics() {
   return ok({ list: VIDEO_TOPICS })
 }
 
+// 守护课堂·视频初筛：内容必须与动物（宠物）相关，排除纯人类急救、剧情、游戏、电子宠物等无关内容
+const VIDEO_ANIMAL_SPECIFIC = /猫|犬|狗|兔|仓鼠|龙猫|豚鼠|荷兰猪|刺猬|鹦鹉|鸟|龟|守宫|蜥蜴|爬宠|蛇|蛙|鱼|金鱼|锦鲤|蜜袋鼯|貂|猪|鸭|鹅|鸡|羊|牛|马|毛孩|萌宠|喵|汪星|毛孩子|主子|流浪动物|野生动物/
+const VIDEO_ANIMAL_GENERIC = /宠物|兽医|铲屎官|动物|异宠/
+const VIDEO_MEDICAL = /急救|抢救|心肺复苏|CPR|呕吐|腹泻|拉稀|感冒|发烧|发热|止血|外伤|出血|中毒|误食|骨折|摔伤|喂药|护理|绝育|驱虫|疫苗|生病|呼吸|窒息|中暑|烫伤|检查|治疗|手术|用药|麻醉|症状|处理|判断|应急|胀气|缺钙|补钙|幼崽|新生/
+const VIDEO_BAN_TITLE = /电子宠物|宠物系统|宠物机器人|AI\s*萌宠|AI\s*宠物|ropet|虚拟宠物|游戏|短剧|剧情|小说|漫画|动画|二次元|玩具|模型|盲盒|摆件|娃娃|滤镜|表情包|reaction|影视|搞笑|沙雕|名场面|盘点|面粉当宠物|当宠物养|宠物版|人间世|开箱|好物推荐|带货|广告/
+const VIDEO_HUMAN_ONLY = /儿童|婴儿|婴幼儿|宝宝|孩子|新生儿|孕妇|成人|患者|人们|人群|人体|人类|海姆立克|心肺复苏术|急救课程|急救常识|急救技能|急救小知识|安全意识|安全教育/
+function isAnimalVideo(title: string, desc: string, tag: string): boolean {
+  const t = String(title || '')
+  const extra = `${desc || ''} ${tag || ''}`
+  if (!t) return false
+  if (VIDEO_BAN_TITLE.test(t)) return false
+  const specificInTitle = VIDEO_ANIMAL_SPECIFIC.test(t)
+  const genericInTitle = VIDEO_ANIMAL_GENERIC.test(t)
+  if (specificInTitle) return true
+  if (genericInTitle) {
+    // 只泛泛提「宠物/动物」的标题，需要同时有医疗/护理语境，避免娱乐、整活类内容混入
+    if (VIDEO_MEDICAL.test(t)) return true
+    if (VIDEO_MEDICAL.test(extra) && !VIDEO_HUMAN_ONLY.test(t)) return true
+    return false
+  }
+  // 标题没有动物词：直接排除（避免人类急救、剧情、游戏等混进来）
+  return false
+}
+
+async function fetchBiliVideoPage(keyword: string, rawPage: number): Promise<any[]> {
+  const cookie = await getBiliCookie()
+  const referer = 'https://search.bilibili.com/all?keyword=' + encodeURIComponent(keyword)
+  const api = 'https://api.bilibili.com/x/web-interface/search/type?search_type=video&order=totalrank'
+    + '&keyword=' + encodeURIComponent(keyword) + '&page=' + rawPage + '&page_size=30'
+  const r = await fetch(api, {
+    headers: { 'User-Agent': BILI_UA, Referer: referer, Cookie: cookie },
+    signal: AbortSignal.timeout(8000)
+  })
+  const j: any = await r.json()
+  if (j.code !== 0) throw new Error('bilibili code ' + j.code)
+  const rows = (j.data && j.data.result) || []
+  return rows.filter((x: any) => x && x.bvid).map((x: any) => ({
+    bvid: x.bvid,
+    title: stripHtml(x.title),
+    cover: x.pic ? (String(x.pic).startsWith('//') ? 'https:' + x.pic : String(x.pic)) : '',
+    author: x.author || '',
+    duration: normDuration(x.duration),
+    play: Number(x.play) || 0,
+    pubdate: Number(x.pubdate) || 0,
+    desc: stripHtml(x.description).slice(0, 80),
+    tag: stripHtml(x.tag || ''),
+    url: 'https://www.bilibili.com/video/' + x.bvid
+  }))
+}
+
 async function handleVideoSearch(ctx: Ctx) {
   const q = ctx.query
   const keyword = String(q.keyword || '').trim().replace(/\s+/g, ' ').slice(0, 40)
@@ -1943,32 +1993,45 @@ async function handleVideoSearch(ctx: Ctx) {
   const hit = biliSearchCache.get(cacheKey)
   if (hit && Date.now() - hit.at < BILI_CACHE_TTL) return ok(hit.data)
   try {
-    const cookie = await getBiliCookie()
-    const api = 'https://api.bilibili.com/x/web-interface/search/type?search_type=video&order=totalrank'
-      + '&keyword=' + encodeURIComponent(keyword) + '&page=' + page
-    const r = await fetch(api, {
-      headers: { 'User-Agent': BILI_UA, Referer: searchUrl, Cookie: cookie },
-      signal: AbortSignal.timeout(8000)
-    })
-    const j: any = await r.json()
-    if (j.code !== 0) throw new Error('bilibili code ' + j.code)
-    const rows = (j.data && j.data.result) || []
-    const list = rows.filter((x: any) => x && x.bvid).map((x: any) => ({
-      bvid: x.bvid,
-      title: stripHtml(x.title),
-      cover: x.pic ? (String(x.pic).startsWith('//') ? 'https:' + x.pic : String(x.pic)) : '',
-      author: x.author || '',
-      duration: normDuration(x.duration),
-      play: Number(x.play) || 0,
-      pubdate: Number(x.pubdate) || 0,
-      desc: stripHtml(x.description).slice(0, 80),
-      url: 'https://www.bilibili.com/video/' + x.bvid
-    }))
-    if (!list.length) throw new Error('empty result')
+    // 关键词本身不含动物词（比如只搜「感冒」）：自动补上「宠物」语境，保证结果与动物相关
+    const query = (VIDEO_ANIMAL_SPECIFIC.test(keyword) || VIDEO_ANIMAL_GENERIC.test(keyword)) ? keyword : keyword + ' 宠物'
+    let numResults = 0
+    let numPages = 1
+    const list: any[] = []
+    const seen = new Set<string>()
+    let rawPage = page
+    // 初筛后不足一页时，顺延多取 1~2 个原始分页补足
+    for (let round = 0; round < 3 && list.length < pageSize; round++, rawPage++) {
+      let rows: any[] = []
+      try {
+        rows = await fetchBiliVideoPage(query, rawPage)
+      } catch (e) {
+        if (round === 0) throw e
+        break
+      }
+      if (round === 0) {
+        const meta = await fetch('https://api.bilibili.com/x/web-interface/search/type?search_type=video&order=totalrank&keyword='
+          + encodeURIComponent(query) + '&page=' + page + '&page_size=1', {
+          headers: { 'User-Agent': BILI_UA, Referer: searchUrl, Cookie: await getBiliCookie() },
+          signal: AbortSignal.timeout(6000)
+        }).then((r) => r.json()).catch(() => null)
+        const data: any = meta?.data || {}
+        numResults = Number(data.numResults) || 0
+        numPages = Number(data.numPages) || 1
+      }
+      if (!rows.length) break
+      for (const x of rows) {
+        if (seen.has(x.bvid)) continue
+        if (!isAnimalVideo(x.title, x.desc, x.tag)) continue
+        seen.add(x.bvid)
+        list.push({ bvid: x.bvid, title: x.title, cover: x.cover, author: x.author, duration: x.duration, play: x.play, pubdate: x.pubdate, desc: x.desc, url: x.url })
+        if (list.length >= pageSize) break
+      }
+    }
     const data = {
       keyword, page, pageSize,
-      total: Number(j.data.numResults) || list.length,
-      totalPages: Math.min(Number(j.data.numPages) || 1, 50),
+      total: numResults || list.length,
+      totalPages: Math.min(numPages || 1, 50),
       list, searchUrl, source: 'bilibili'
     }
     biliSearchCache.set(cacheKey, { at: Date.now(), data })

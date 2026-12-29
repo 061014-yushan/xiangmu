@@ -17,7 +17,9 @@
         </div>
       </div>
       <div class="hero-visual">
-        <img v-for="(src, i) in heroPhotos" :key="i" :src="src" alt="等待被守护的毛孩" />
+        <div v-for="(src, i) in heroPhotos" :key="i" class="hero-slide" :class="{ on: i === heroIdx }">
+          <img :src="src" alt="等待被守护的毛孩" />
+        </div>
       </div>
     </div>
 
@@ -123,7 +125,7 @@
   </div>
 </template>
 <script setup>
-import { reactive, ref, watch, onMounted } from 'vue'
+import { reactive, ref, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
 import { Animals, Activities } from '@/api'
 import AnimalCard from '@/components/AnimalCard.vue'
@@ -137,6 +139,8 @@ import { useAuthStore } from '@/stores/auth'
 const auth = useAuthStore()
 const router = useRouter()
 const heroPhotos = TOPIC_LIST.map(t => topicImages(t)[0]).filter(Boolean)
+const heroIdx = ref(0)
+let heroTimer = null
 const clinicKw = ref('')
 const CLINIC_TAGS = [
   { label: '猫呕吐', kw: '猫咪 呕吐 怎么办' },
@@ -177,5 +181,11 @@ async function load() {
 function search() { q.page = 1; load() }
 function setAdoption(a) { if (q.adoption_type === a) return; q.adoption_type = a; search() }
 watch(() => q.page, load)
-onMounted(() => { load(); loadActivities(); loadSummary() })
+onMounted(() => {
+  load(); loadActivities(); loadSummary()
+  if (heroPhotos.length > 1) {
+    heroTimer = setInterval(() => { heroIdx.value = (heroIdx.value + 1) % heroPhotos.length }, 2000)
+  }
+})
+onBeforeUnmount(() => { if (heroTimer) clearInterval(heroTimer) })
 </script>
