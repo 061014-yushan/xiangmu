@@ -12,8 +12,6 @@
           <span class="chip">{{ ROLE[d.user.role] || d.user.role }}</span>
           <span v-if="d.user.verified" class="badge-verified">✓ 已实名</span>
           <span v-if="d.user.org_verified" class="badge-org" :title="d.user.org_name">🏥 {{ d.user.org_name || '认证机构' }}</span>
-          <button v-if="isMe" type="button" class="btn sm ghost prof-edit-btn" @click="openEdit">编辑资料</button>
-          <button v-if="isMe" type="button" class="btn sm ghost prof-edit-btn" @click="openSettings">设置</button>
         </div>
         <p v-if="d.user.bio" class="prof-bio">{{ d.user.bio }}</p>
         <p class="muted small">{{ isMe ? '这是你的个人主页，这里可以看到你发布的全部动态' : 'TA 在毛孩之家发布的动态' }} · {{ fmtDate(d.user.created_at) }} 加入</p>
@@ -28,6 +26,10 @@
         </div>
       </div>
       <div class="prof-stats">
+        <div v-if="isMe" class="prof-actions-left">
+          <button type="button" class="btn sm ghost" @click="openEdit">编辑资料</button>
+          <button type="button" class="btn sm ghost" @click="openSettings">设置</button>
+        </div>
         <button v-if="!followersHidden" type="button" class="prof-stat" title="查看粉丝（关注者）" @click="openFollowList('followers')">
           <b>{{ d.followers ?? 0 }}</b><span>粉丝</span>
         </button>
@@ -57,19 +59,6 @@
           <span class="pq-ico">🐾</span><b>我的救助</b><small>我登记过的救助记录</small>
         </router-link>
       </div>
-    </div>
-
-    <!-- 设置与隐私（仅本人可见：明确入口，避免藏在昵称旁） -->
-    <div v-if="isMe" class="card prof-settings-card">
-      <div class="prof-quick-title">设置与隐私</div>
-      <button type="button" class="psc-row" @click="openSettings">
-        <span class="psc-ico">🔒</span>
-        <div class="psc-main">
-          <b>关注者对外开放</b>
-          <small class="muted">当前：{{ d.user.followers_public !== false ? '已开放，其他人可以查看你的粉丝名单和数量' : '仅自己可见，其他人看不到你的粉丝' }}</small>
-        </div>
-        <span class="psc-arrow">去设置 →</span>
-      </button>
     </div>
 
     <!-- 企业 / 机构认证（仅本人可见） -->
@@ -259,16 +248,40 @@
       </div>
     </div>
 
-    <!-- 设置弹窗（仅本人）：隐私开关 -->
+    <!-- 设置弹窗（仅本人）：账号与安全 + 隐私设置 -->
     <div v-if="showSettings" class="modal-mask" @click.self="showSettings = false">
-      <div class="modal" style="max-width:480px">
+      <div class="modal" style="max-width:520px">
         <div class="pm-head">
           <div class="pm-logo">⚙</div>
-          <div class="pm-titles"><h3>设置</h3><p>管理主页的隐私与展示偏好</p></div>
+          <div class="pm-titles"><h3>设置</h3><p>管理账号安全与隐私偏好</p></div>
           <button type="button" class="pm-x" @click="showSettings = false">✕</button>
         </div>
         <div class="settings-body">
-          <div class="settings-sec-title">隐私</div>
+          <!-- 账号与安全 -->
+          <div class="settings-sec-title">账号与安全</div>
+          <div class="settings-row">
+            <div class="settings-main">
+              <b>绑定手机号</b>
+              <p class="muted small">用于登录验证与找回密码</p>
+            </div>
+            <div class="settings-bind">
+              <input v-model.trim="sf.phone" placeholder="输入手机号" maxlength="11" />
+              <button type="button" class="btn sm" :disabled="setBusy || !/^1\d{10}$/.test(sf.phone)" @click="bindPhone">{{ sf.phone ? '绑定' : ' ' }}</button>
+            </div>
+          </div>
+          <div class="settings-row">
+            <div class="settings-main">
+              <b>绑定邮箱</b>
+              <p class="muted small">用于接收通知与账号恢复</p>
+            </div>
+            <div class="settings-bind">
+              <input v-model.trim="sf.email" placeholder="输入邮箱" type="email" />
+              <button type="button" class="btn sm" :disabled="setBusy || !/\S+@\S+\.\S+/.test(sf.email)" @click="bindEmail">{{ sf.email ? '绑定' : ' ' }}</button>
+            </div>
+          </div>
+
+          <!-- 隐私设置 -->
+          <div class="settings-sec-title">隐私设置</div>
           <div class="settings-row">
             <div class="settings-main">
               <b>关注者对外开放</b>
@@ -278,9 +291,16 @@
                     role="switch" :aria-checked="!!sf.followers_public" :disabled="setBusy"
                     @click="sf.followers_public = !sf.followers_public"><span></span></button>
           </div>
+          <div class="settings-row">
+            <div class="settings-main">
+              <b>黑名单</b>
+              <p class="muted small">查看并管理你拉黑的用户</p>
+            </div>
+            <button type="button" class="btn sm ghost" @click="openBlacklist">查看 →</button>
+          </div>
         </div>
         <div class="m-foot">
-          <button type="button" class="btn ghost" @click="showSettings = false">取消</button>
+          <button type="button" class="btn ghost" @click="showSettings = false">关闭</button>
           <button type="button" class="btn" :disabled="setBusy" @click="saveSettings">{{ setBusy ? '保存中…' : '保存设置' }}</button>
         </div>
       </div>
@@ -421,14 +441,42 @@ async function submitProfile() {
   editBusy.value = false
 }
 
-// 设置：隐私偏好（仅本人）
+// 设置：账号安全 + 隐私偏好（仅本人）
 const showSettings = ref(false)
 const setBusy = ref(false)
-const sf = ref({ followers_public: true })
+const sf = ref({ followers_public: true, phone: '', email: '' })
 function openSettings() {
   const u = d.value?.user || auth.user || {}
-  sf.value = { followers_public: u.followers_public !== false }
+  sf.value = {
+    followers_public: u.followers_public !== false,
+    phone: u.phone || '',
+    email: u.email || ''
+  }
   showSettings.value = true
+}
+async function bindPhone() {
+  if (!/^1\d{10}$/.test(sf.value.phone)) return toast('请输入正确的手机号')
+  setBusy.value = true
+  try {
+    const updated = (await Users.updateMe({ phone: sf.value.phone })).data
+    auth.applyUser(updated)
+    if (d.value) Object.assign(d.value.user, updated)
+    sf.value.phone = ''
+    toast('手机号绑定成功', 'ok')
+  } catch { /* 统一提示 */ }
+  setBusy.value = false
+}
+async function bindEmail() {
+  if (!/\S+@\S+\.\S+/.test(sf.value.email)) return toast('请输入正确的邮箱')
+  setBusy.value = true
+  try {
+    const updated = (await Users.updateMe({ email: sf.value.email })).data
+    auth.applyUser(updated)
+    if (d.value) Object.assign(d.value.user, updated)
+    sf.value.email = ''
+    toast('邮箱绑定成功', 'ok')
+  } catch { /* 统一提示 */ }
+  setBusy.value = false
 }
 async function saveSettings() {
   setBusy.value = true
@@ -437,9 +485,12 @@ async function saveSettings() {
     auth.applyUser(updated)
     if (d.value) Object.assign(d.value.user, updated)
     showSettings.value = false
-    toast('隐私设置已保存', 'ok')
+    toast('设置已保存', 'ok')
   } catch { /* 统一提示 */ }
   setBusy.value = false
+}
+function openBlacklist() {
+  toast('黑名单功能开发中，敬请期待', 'info')
 }
 
 // 企业 / 机构认证（仅本人）
