@@ -37,7 +37,7 @@ CREATE INDEX IF NOT EXISTS idx_users_role ON users(role);
 CREATE TABLE IF NOT EXISTS animals (
   id              INTEGER PRIMARY KEY AUTOINCREMENT,
   name            TEXT    NOT NULL,                         -- 昵称（可后补，如"橘猫-001"）
-  type            TEXT    NOT NULL CHECK (type IN ('cat','dog','other')),
+  type            TEXT    NOT NULL CHECK (btrim(type) <> ''), -- 内置 cat / dog / other（其他时直接存具体类型，如 兔子、鹦鹉）
   status          TEXT    NOT NULL DEFAULT 'observed'
                   CHECK (status IN ('observed','rescuing','available','adopted','closed')),
   -- 状态机：observed 待救助 -> rescuing 救助中 -> available 待领养
