@@ -31,22 +31,20 @@
         </button>
         <div><b>{{ d.counts.posts }}</b><span>社区动态</span></div>
         <div><b>{{ d.counts.updates }}</b><span>救助日记</span></div>
-      </div>
-
-      <div class="prof-actions">
-        <template v-if="isMe">
+        <div v-if="isMe" class="prof-stats-actions">
           <button type="button" class="btn sm ghost" @click="openEdit">编辑资料</button>
           <button type="button" class="btn sm ghost" @click="openSettings">设置</button>
-        </template>
-        <template v-else>
-          <button type="button" class="btn sm" :class="{ ghost: follow.is_following }" :disabled="followBusy"
-                  :title="follow.is_following ? '点击取消关注' : ''" @click="toggleFollow">
-            {{ followBtnText }}
-          </button>
-          <button type="button" class="btn sm ghost" :disabled="followBusy" @click="openChat">{{ chatBtnText }}</button>
-          <span v-if="follow.mutual" class="tag approved">🤝 已互相关注</span>
-          <span v-else-if="follow.follows_me" class="tag available">👋 TA 关注了你</span>
-        </template>
+        </div>
+      </div>
+
+      <div v-if="!isMe" class="prof-actions">
+        <button type="button" class="btn sm" :class="{ ghost: follow.is_following }" :disabled="followBusy"
+                :title="follow.is_following ? '点击取消关注' : ''" @click="toggleFollow">
+          {{ followBtnText }}
+        </button>
+        <button type="button" class="btn sm ghost" :disabled="followBusy" @click="openChat">{{ chatBtnText }}</button>
+        <span v-if="follow.mutual" class="tag approved">🤝 已互相关注</span>
+        <span v-else-if="follow.follows_me" class="tag available">👋 TA 关注了你</span>
       </div>
 
       <p v-if="d.user.bio" class="prof-bio">{{ d.user.bio }}</p>
