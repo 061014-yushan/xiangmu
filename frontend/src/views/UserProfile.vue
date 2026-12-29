@@ -581,7 +581,8 @@ function onCoverFile(e) {
   // 裁剪框比例跟随当前资料卡实际宽高比，所见即所得
   const card = document.querySelector('.prof-head')
   const rect = card && card.getBoundingClientRect()
-  cropRatio.value = rect && rect.height ? Math.max(0.8, rect.width / rect.height) : 2.8
+  // 限制在合理范围内，避免新账号资料卡内容很少时裁剪框变成一条细缝
+  cropRatio.value = rect && rect.height ? Math.min(3.4, Math.max(2.2, rect.width / rect.height)) : 2.9
   cropOriginal.value = file
   cropObjectUrl.value = URL.createObjectURL(file)
   cropSrc.value = cropObjectUrl.value
