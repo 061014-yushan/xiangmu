@@ -1,0 +1,1 @@
+const e={observed:"待救助",rescuing:"救助中",available:"待领养",adopted:"已领养",closed:"已结案"},o={cat:"猫",dog:"狗",other:"其他"},a={pending:"待审核",approved:"已通过",rejected:"已驳回",cancelled:"已取消"},s={normal:"正常",follow:"需跟进",lost:"失联"},n={user:"居民",volunteer:"志愿者",admin:"管理员"};export{a as A,n as R,e as S,o as T,s as a};
