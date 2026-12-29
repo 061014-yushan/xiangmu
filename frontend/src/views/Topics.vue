@@ -37,6 +37,18 @@
 
     <!-- 三个守护专题：街角守望 / 宠爱接力 / 异宠守护 -->
     <div class="topic-grid">
+      <!-- 全部专题：最左侧卡片，点击查看所有专题的毛孩 -->
+      <div role="button" tabindex="0" class="topic-card topic-card-all" :class="{ on: !topic }"
+           :title="topic ? '查看全部专题' : '当前已是全部专题'"
+           @click="setTopic('')" @keydown.enter.prevent="setTopic('')" @keydown.space.prevent="setTopic('')">
+        <span class="all-deco">🐾</span>
+        <span class="topic-main">
+          <b>全部</b>
+          <em>全部专题</em>
+          <span>街角守望 · 宠爱接力 · 异宠守护</span>
+        </span>
+        <span class="topic-n">{{ allCount }} 只</span>
+      </div>
       <div v-for="t in TOPIC_LIST" :key="t.key" role="button" tabindex="0"
               class="topic-card" :class="[t.cls, { on: topic === t.key, 'has-img': topicImages(t).length }]"
               :title="topic === t.key ? '点击取消专题筛选' : `只看「${t.label}」`"
@@ -141,6 +153,7 @@ const q = reactive({ keyword: '', type: '', status: STATUS_TILES.some((s) => s.k
 const list = ref([]), total = ref(0), loading = ref(true)
 
 const rescuedCount = computed(() => (statusCounts.value.rescuing || 0) + (statusCounts.value.available || 0) + (statusCounts.value.adopted || 0))
+const allCount = computed(() => TOPIC_LIST.reduce((sum, t) => sum + (counts.value[t.key] || 0), 0))
 
 const emptyText = computed(() => {
   const scope = topic.value ? `「${TOPICS[topic.value].label}」` : ''
