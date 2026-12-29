@@ -78,6 +78,7 @@
             <span class="post-acts">
               <span class="act-btn static" title="查看详情与评论">💬 {{ p.comments }}</span>
               <span class="act-btn static" title="点赞数">🤍 {{ p.likes }}</span>
+              <span class="act-btn static" title="收藏数">⭐ {{ p.favorites || 0 }}</span>
             </span>
           </div>
         </div>

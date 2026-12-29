@@ -1673,3 +1673,35 @@ h1, h2, h3 { letter-spacing: -.01em; }
   .prof-edit-btn { margin-left: 0; }
   .prof-edit-btn + .prof-edit-btn { margin-left: 6px; }
 }
+
+/* ---------- 个人主页：互动记录（收藏 / 点赞 / 浏览记录） ---------- */
+.prof-acts { margin-top: 16px; padding: 16px 18px; }
+.prof-act-tabs { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 10px 0 6px; }
+.prof-act-tab {
+  border: 1px solid var(--line); background: var(--card); color: var(--muted);
+  border-radius: 6px; padding: 6px 12px; font-size: 13px; cursor: pointer; font-family: inherit;
+}
+.prof-act-tab:hover { border-color: var(--brand); color: var(--brand-dark); }
+.prof-act-tab.on { background: var(--brand); border-color: var(--brand); color: #fff; font-weight: 600; }
+.prof-act-count { margin-left: auto; }
+.prof-act-list { display: flex; flex-direction: column; }
+.prof-act-row {
+  display: flex; align-items: center; gap: 12px; padding: 11px 4px;
+  border-top: 1px solid var(--line); color: inherit; text-decoration: none;
+}
+.prof-act-row:first-child { border-top: none; }
+.prof-act-row:hover { background: var(--brand-light); text-decoration: none; }
+.prof-act-thumb {
+  width: 76px; height: 58px; flex: none; border-radius: var(--radius-sm); overflow: hidden;
+  background: #f2ece5; display: grid; place-items: center; font-size: 22px;
+}
+.prof-act-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.prof-act-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.prof-act-title { font-size: 14.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prof-act-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prof-act-time { flex: none; white-space: nowrap; }
+@media (max-width: 640px) {
+  .prof-act-row { flex-wrap: wrap; }
+  .prof-act-time { width: 100%; padding-left: 88px; }
+  .prof-act-count { margin-left: 0; width: 100%; }
+}

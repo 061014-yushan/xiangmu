@@ -182,6 +182,44 @@
       </div>
     </div>
 
+    <!-- 收藏 / 点赞 / 浏览记录 -->
+    <div class="card prof-acts">
+      <div class="prof-quick-title">
+        互动记录
+        <span class="muted small">{{ isMe ? '你收藏、点赞过的帖子与最近浏览记录都会保存在这里' : 'TA 收藏与点赞过的帖子' }}</span>
+      </div>
+      <div class="prof-act-tabs">
+        <button type="button" class="prof-act-tab" :class="{ on: itab === 'favorites' }" @click="setItab('favorites')">⭐ 收藏</button>
+        <button type="button" class="prof-act-tab" :class="{ on: itab === 'likes' }" @click="setItab('likes')">❤️ 点赞</button>
+        <button v-if="isMe" type="button" class="prof-act-tab" :class="{ on: itab === 'views' }" @click="setItab('views')">🕘 浏览记录</button>
+        <span class="muted small prof-act-count">共 {{ itotal }} 条</span>
+      </div>
+      <div v-if="iloading" class="muted small" style="padding:12px 0">加载中...</div>
+      <div v-else-if="!ilist.length" class="muted small" style="padding:12px 0">
+        {{ itab === 'favorites' ? '还没有收藏过帖子' : itab === 'likes' ? '还没有点赞过帖子' : '还没有浏览记录' }}
+      </div>
+      <div v-else class="prof-act-list">
+        <router-link v-for="p in ilist" :key="p.id" :to="'/community/' + p.id" class="prof-act-row">
+          <span class="prof-act-thumb">
+            <img v-if="p.image_path" :src="assetUrl(p.image_path)" :alt="p.title" />
+            <template v-else>{{ EMOJI[p.category] || '🐾' }}</template>
+          </span>
+          <span class="prof-act-main">
+            <b class="prof-act-title">{{ p.title }}</b>
+            <span class="prof-act-meta muted small">
+              {{ EMOJI[p.category] || '🐾' }} {{ p.category }}
+              <template v-if="p.author_name"> · {{ p.author_name }}</template>
+              <template v-if="p.author_followers != null"> · {{ p.author_followers }} 粉丝</template>
+              · 💬 {{ p.comments }} · 🤍 {{ p.likes }} · ⭐ {{ p.favorites || 0 }}
+            </span>
+          </span>
+          <span class="muted small prof-act-time">
+            {{ itab === 'views' ? '浏览于 ' : itab === 'likes' ? '点赞于 ' : '收藏于 ' }}{{ fmtTime(p.interacted_at) }}
+          </span>
+        </router-link>
+      </div>
+    </div>
+
     <!-- 编辑主页资料弹窗 -->
     <div v-if="showEdit" class="modal-mask" @click.self="showEdit = false">
       <div class="modal" style="max-width:480px">
@@ -529,10 +567,46 @@ async function submitCert() {
   certBusy.value = false
 }
 
+// 收藏 / 点赞 / 浏览记录
+const itab = ref('favorites')
+const ilist = ref([])
+const itotal = ref(0)
+const iloading = ref(false)
+const iloaded = ref({})
+function setItab(t) {
+  if (itab.value === t) return
+  itab.value = t
+  ilist.value = []
+  itotal.value = 0
+  iloading.value = true
+  loadInteractions(true)
+}
+async function loadInteractions(force = false) {
+  if (!d.value) return
+  const t = itab.value
+  if (!force && iloaded.value[t]) return
+  iloading.value = true
+  try {
+    const data = (await Profiles.interactions(route.params.id, { type: t, pageSize: 20 })).data
+    if (itab.value !== t) return
+    ilist.value = data.list || []
+    itotal.value = data.total || 0
+    iloaded.value = { ...iloaded.value, [t]: true }
+  } catch { if (itab.value === t) ilist.value = [] }
+  if (itab.value === t) iloading.value = false
+}
+
 async function load() {
   d.value = null
   opened.value = null
-  try { d.value = (await Profiles.get(route.params.id)).data }
+  iloaded.value = {}
+  ilist.value = []
+  itotal.value = 0
+  try {
+    d.value = (await Profiles.get(route.params.id)).data
+    if (!isMe.value && itab.value === 'views') itab.value = 'favorites'
+    loadInteractions(true)
+  }
   catch { /* 统一提示 */ }
 }
 watch(() => route.params.id, () => { load(); loadCert(); fl.value.show = false })

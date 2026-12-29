@@ -51,6 +51,7 @@ export const Community = {
   post: (id) => api.get(`/api/community/posts/${id}`),
   create: (data) => api.post('/api/community/posts', data),
   like: (id) => api.post(`/api/community/posts/${id}/like`),
+  favorite: (id) => api.post(`/api/community/posts/${id}/favorite`),
   comment: (id, data) => api.post(`/api/community/posts/${id}/comments`, data),
   likeComment: (id, cid) => api.post(`/api/community/posts/${id}/comments/${cid}/like`),
   delComment: (id, cid) => api.delete(`/api/community/posts/${id}/comments/${cid}`)
@@ -73,7 +74,8 @@ export const Activities = {
 
 // 用户个人主页（公开，展示该用户发布的动态）
 export const Profiles = {
-  get: (id) => api.get(`/api/users/${id}/profile`)
+  get: (id) => api.get(`/api/users/${id}/profile`),
+  interactions: (id, params) => api.get(`/api/users/${id}/interactions`, { params })
 }
 
 // 关注 / 粉丝（关注后才能主动发私信；单向关注一次 1 条、等对方回复后继续；互关不限）

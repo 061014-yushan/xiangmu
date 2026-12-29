@@ -71,6 +71,48 @@ router.get('/:id/profile', authOptional, (req, res) => {
   } })
 })
 
+// 用户的社区互动记录：收藏 / 点赞 / 浏览过的帖子（按时间倒序）
+router.get('/:id/interactions', authOptional, (req, res) => {
+  const uid = parseInt(req.params.id)
+  const u = db.prepare('SELECT id FROM users WHERE id=?').get(uid)
+  if (!u) return res.status(404).json({ code: 404, message: '用户不存在' })
+  const type = ['favorites', 'likes', 'views'].includes(req.query.type) ? req.query.type : 'favorites'
+  const conf = type === 'favorites' ? { table: 'post_favorites', col: 'created_at' }
+    : type === 'likes' ? { table: 'post_likes', col: 'created_at' }
+      : { table: 'post_views', col: 'viewed_at' }
+  const page = Math.max(1, parseInt(req.query.page) || 1)
+  const pageSize = Math.min(50, Math.max(1, parseInt(req.query.pageSize) || 20))
+  const total = db.prepare(`SELECT COUNT(*) AS n FROM ${conf.table} WHERE user_id=?`).get(uid).n
+  const rows = db.prepare(`SELECT post_id, ${conf.col} AS interacted_at FROM ${conf.table}
+    WHERE user_id=? ORDER BY ${conf.col} DESC, post_id DESC LIMIT ? OFFSET ?`).all(uid, pageSize, (page - 1) * pageSize)
+  const ids = rows.map((r) => r.post_id)
+  if (!ids.length) return res.json({ code: 0, message: 'ok', data: { list: [], total, page, pageSize, type } })
+  const ph = ids.map(() => '?').join(',')
+  const posts = db.prepare(`
+    SELECT p.*, u.name AS author_name,
+           CASE WHEN u.followers_public = 0 THEN NULL
+                ELSE (SELECT COUNT(*) FROM follows f WHERE f.following_id = p.author_id) END AS author_followers,
+           (SELECT COUNT(*) FROM post_comments c WHERE c.post_id = p.id) AS comments,
+           (SELECT COUNT(*) FROM post_favorites pf WHERE pf.post_id = p.id) AS favorites
+      FROM posts p JOIN users u ON u.id = p.author_id
+     WHERE p.id IN (${ph})
+  `).all(...ids)
+  const pmap = new Map(posts.map((p) => [p.id, p]))
+  const favStmt = db.prepare('SELECT 1 AS x FROM post_favorites WHERE user_id=? AND post_id=?')
+  const likeStmt = db.prepare('SELECT 1 AS x FROM post_likes WHERE user_id=? AND post_id=?')
+  const list = rows.map((r) => {
+    const p = pmap.get(r.post_id)
+    if (!p) return null
+    return {
+      ...p,
+      interacted_at: r.interacted_at,
+      favorited: req.user ? !!favStmt.get(req.user.id, p.id) : false,
+      liked: req.user ? !!likeStmt.get(req.user.id, p.id) : false
+    }
+  }).filter(Boolean)
+  res.json({ code: 0, message: 'ok', data: { list, total, page, pageSize, type } })
+})
+
 // 用户列表（管理员）
 router.get('/', authRequired, roleRequired('admin'), (req, res) => {
   const { keyword, role, page = 1, pageSize = 10 } = req.query

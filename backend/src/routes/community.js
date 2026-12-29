@@ -1,6 +1,6 @@
 const router = require('express').Router()
 const db = require('../db')
-const { authRequired, verifiedRequired } = require('../auth')
+const { authRequired, authOptional, verifiedRequired } = require('../auth')
 
 // ---------- 宠物分类体系 ----------
 const CATEGORIES = ['猫咪', '狗狗', '兔子', '鸟类', '爬宠', '其他']
@@ -48,10 +48,23 @@ const POST_SELECT = `
   SELECT p.*, u.name AS author_name,
          CASE WHEN u.followers_public = 0 THEN NULL
               ELSE (SELECT COUNT(*) FROM follows f WHERE f.following_id = p.author_id) END AS author_followers,
-         (SELECT COUNT(*) FROM post_comments c WHERE c.post_id = p.id) AS comments
+         (SELECT COUNT(*) FROM post_comments c WHERE c.post_id = p.id) AS comments,
+         (SELECT COUNT(*) FROM post_favorites pv WHERE pv.post_id = p.id) AS favorites
     FROM posts p
     JOIN users u ON u.id = p.author_id
 `
+
+// 给帖子附加当前用户是否已收藏 / 已点赞
+function attachUserFlags(req, posts) {
+  if (!req.user) return posts.map((p) => ({ ...p, favorited: false, liked: false }))
+  const favStmt = db.prepare('SELECT 1 AS x FROM post_favorites WHERE user_id=? AND post_id=?')
+  const likeStmt = db.prepare('SELECT 1 AS x FROM post_likes WHERE user_id=? AND post_id=?')
+  return posts.map((p) => ({
+    ...p,
+    favorited: !!favStmt.get(req.user.id, p.id),
+    liked: !!likeStmt.get(req.user.id, p.id)
+  }))
+}
 
 const COMMENT_SELECT = `
   SELECT c.id, c.author_id, c.content, c.likes, c.created_at, u.name AS author_name
@@ -108,7 +121,7 @@ router.get('/community/categories', (req, res) => {
 })
 
 // 2. 帖子列表（支持 category / tag / 关键词过滤 + 分页）
-router.get('/community/posts', (req, res) => {
+router.get('/community/posts', authOptional, (req, res) => {
   const page = Math.max(1, parseInt(req.query.page) || 1)
   const pageSize = Math.min(50, Math.max(1, parseInt(req.query.pageSize) || 10))
   const { category, tag, kw } = req.query
@@ -120,18 +133,23 @@ router.get('/community/posts', (req, res) => {
   const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : ''
 
   const total = db.prepare(`SELECT COUNT(*) AS n FROM posts p ${whereSql}`).get(...params).n
-  const list = db.prepare(`${POST_SELECT} ${whereSql}
+  const rows = db.prepare(`${POST_SELECT} ${whereSql}
     ORDER BY (p.likes + (SELECT COUNT(*) FROM post_comments c2 WHERE c2.post_id = p.id)) DESC,
              p.created_at DESC
     LIMIT ? OFFSET ?`)
     .all(...params, pageSize, (page - 1) * pageSize)
-  res.json({ code: 0, message: 'ok', data: { list, total, page, pageSize } })
+  res.json({ code: 0, message: 'ok', data: { list: attachUserFlags(req, rows), total, page, pageSize } })
 })
 
-// 3. 帖子详情 + 评论
-router.get('/community/posts/:id', (req, res) => {
-  const post = db.prepare(`${POST_SELECT} WHERE p.id = ?`).get(req.params.id)
-  if (!post) return res.status(404).json({ code: 404, message: '动态不存在' })
+// 3. 帖子详情 + 评论（登录用户自动记录浏览历史）
+router.get('/community/posts/:id', authOptional, (req, res) => {
+  const row = db.prepare(`${POST_SELECT} WHERE p.id = ?`).get(req.params.id)
+  if (!row) return res.status(404).json({ code: 404, message: '动态不存在' })
+  const post = attachUserFlags(req, [row])[0]
+  if (req.user) {
+    db.prepare(`INSERT INTO post_views(user_id,post_id,viewed_at) VALUES(?,?,datetime('now','localtime'))
+      ON CONFLICT(user_id,post_id) DO UPDATE SET viewed_at=excluded.viewed_at`).run(req.user.id, post.id)
+  }
   res.json({ code: 0, message: 'ok', data: { post, comments: commentsOf(post.id) } })
 })
 
@@ -163,12 +181,32 @@ router.post('/community/posts', authRequired, verifiedRequired('涉及宠物安�
   res.json({ code: 0, message: '发布成功', data: post })
 })
 
-// 5. 点赞（再次调用取消点赞）
+// 5. 点赞 / 取消点赞（同一用户再次调用即取消）
 router.post('/community/posts/:id/like', authRequired, (req, res) => {
   const post = db.prepare('SELECT id, likes FROM posts WHERE id=?').get(req.params.id)
   if (!post) return res.status(404).json({ code: 404, message: '动态不存在' })
-  db.prepare('UPDATE posts SET likes = MAX(0, likes + 1) WHERE id=?').run(post.id)
-  res.json({ code: 0, message: 'ok', data: { likes: post.likes + 1 } })
+  const exist = db.prepare('SELECT 1 AS x FROM post_likes WHERE user_id=? AND post_id=?').get(req.user.id, post.id)
+  let likes = post.likes
+  if (exist) {
+    db.prepare('DELETE FROM post_likes WHERE user_id=? AND post_id=?').run(req.user.id, post.id)
+    likes = Math.max(0, likes - 1)
+  } else {
+    db.prepare('INSERT INTO post_likes(user_id,post_id) VALUES(?,?)').run(req.user.id, post.id)
+    likes += 1
+  }
+  db.prepare('UPDATE posts SET likes=? WHERE id=?').run(likes, post.id)
+  res.json({ code: 0, message: 'ok', data: { likes, liked: !exist } })
+})
+
+// 5.1 收藏 / 取消收藏帖子
+router.post('/community/posts/:id/favorite', authRequired, (req, res) => {
+  const post = db.prepare('SELECT id FROM posts WHERE id=?').get(req.params.id)
+  if (!post) return res.status(404).json({ code: 404, message: '动态不存在' })
+  const exist = db.prepare('SELECT 1 AS x FROM post_favorites WHERE user_id=? AND post_id=?').get(req.user.id, post.id)
+  if (exist) db.prepare('DELETE FROM post_favorites WHERE user_id=? AND post_id=?').run(req.user.id, post.id)
+  else db.prepare('INSERT INTO post_favorites(user_id,post_id) VALUES(?,?)').run(req.user.id, post.id)
+  const favorites = db.prepare('SELECT COUNT(*) AS n FROM post_favorites WHERE post_id=?').get(post.id).n
+  res.json({ code: 0, message: exist ? '已取消收藏' : '已收藏', data: { favorited: !exist, favorites } })
 })
 
 // 6. 发表评论（需登录 + 已实名）

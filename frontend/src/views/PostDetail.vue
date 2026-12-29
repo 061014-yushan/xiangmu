@@ -32,7 +32,8 @@
           <span class="muted">{{ fmtTime(post.created_at) }}</span>
           <span class="post-acts pd-counts">
             <span class="act-btn static">💬 {{ comments.length }}</span>
-            <span class="act-btn static" :class="{ liked: !!liked }">❤️ {{ post.likes }}</span>
+            <span class="act-btn static" :class="{ liked: !!liked }">{{ liked ? '❤️' : '🤍' }} {{ post.likes }}</span>
+            <span class="act-btn static" :class="{ liked: !!favorited }">{{ favorited ? '⭐' : '☆' }} {{ post.favorites || 0 }}</span>
           </span>
         </div>
       </div>
@@ -85,6 +86,9 @@
         <button class="act-btn pd-like-btn" :class="{ liked: !!liked }" :disabled="liking" @click="doLike">
           {{ liked ? '❤️' : '🤍' }} {{ liked ? '已点赞' : '点赞这条动态' }} · {{ post.likes }}
         </button>
+        <button class="act-btn pd-like-btn" :class="{ liked: !!favorited }" :disabled="favoriting" @click="doFavorite">
+          {{ favorited ? '⭐' : '☆' }} {{ favorited ? '已收藏' : '收藏这条动态' }} · {{ post.favorites || 0 }}
+        </button>
       </div>
     </div>
 
@@ -123,6 +127,8 @@ const comments = ref([])
 const loading = ref(true)
 const liked = ref(false)
 const liking = ref(false)
+const favorited = ref(false)
+const favoriting = ref(false)
 const cText = ref('')
 const sending = ref(false)
 const cLiked = ref({})
@@ -158,6 +164,8 @@ async function load() {
     const d = (await Community.post(route.params.id)).data
     post.value = d.post
     comments.value = d.comments || []
+    liked.value = !!d.post.liked
+    favorited.value = !!d.post.favorited
   } catch (e) {
     toast(e.message || '动态加载失败')
   } finally {
@@ -172,9 +180,21 @@ async function doLike() {
   try {
     const d = (await Community.like(post.value.id)).data
     post.value.likes = d.likes
-    liked.value = true
+    liked.value = !!d.liked
   } catch { /* 统一提示 */ }
   liking.value = false
+}
+async function doFavorite() {
+  if (!auth.isLoggedIn) { router.push(loginRedirect()); return }
+  if (favoriting.value) return
+  favoriting.value = true
+  try {
+    const d = (await Community.favorite(post.value.id)).data
+    post.value.favorites = d.favorites
+    favorited.value = !!d.favorited
+    toast(d.favorited ? '已收藏，可在个人主页查看' : '已取消收藏', 'ok')
+  } catch { /* 统一提示 */ }
+  favoriting.value = false
 }
 async function doComment() {
   const text = cText.value.trim()

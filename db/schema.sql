@@ -149,6 +149,26 @@ CREATE TABLE IF NOT EXISTS comment_likes (
   PRIMARY KEY (comment_id, user_id)
 );
 
+-- 帖子收藏 / 点赞明细 / 浏览记录（一人一条，可取消收藏或点赞；浏览保留最近一次）
+CREATE TABLE IF NOT EXISTS post_favorites (
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  post_id    INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+  created_at TEXT    NOT NULL DEFAULT (datetime('now','localtime')),
+  PRIMARY KEY (user_id, post_id)
+);
+CREATE TABLE IF NOT EXISTS post_likes (
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  post_id    INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+  created_at TEXT    NOT NULL DEFAULT (datetime('now','localtime')),
+  PRIMARY KEY (user_id, post_id)
+);
+CREATE TABLE IF NOT EXISTS post_views (
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  post_id    INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+  viewed_at  TEXT    NOT NULL DEFAULT (datetime('now','localtime')),
+  PRIMARY KEY (user_id, post_id)
+);
+
 -- 8. 毛孩日记表（救助中心动态 + 领养人分享） -----------------
 CREATE TABLE IF NOT EXISTS updates (
   id          INTEGER PRIMARY KEY AUTOINCREMENT,

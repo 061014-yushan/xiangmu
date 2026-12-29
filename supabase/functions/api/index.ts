@@ -886,6 +886,27 @@ async function getAuthorFollowerCounts(ids: Array<number | null | undefined>): P
   return map
 }
 
+// 给帖子附加收藏数、当前用户是否已收藏 / 已点赞
+async function attachPostInteractions<T extends { id: number }>(list: T[], meId: number | null): Promise<any[]> {
+  const ids = list.map((p) => Number(p.id))
+  if (!ids.length) return list as any[]
+  const [favRows, meFavs, meLikes] = await Promise.all([
+    dbSelect('post_favorites', { select: 'post_id', post_id: inList(ids) }),
+    meId ? dbSelect('post_favorites', { select: 'post_id', user_id: `eq.${meId}`, post_id: inList(ids) }) : Promise.resolve([]),
+    meId ? dbSelect('post_likes', { select: 'post_id', user_id: `eq.${meId}`, post_id: inList(ids) }) : Promise.resolve([])
+  ])
+  const fc = new Map<number, number>()
+  for (const r of favRows) fc.set(Number(r.post_id), (fc.get(Number(r.post_id)) || 0) + 1)
+  const favSet = new Set(meFavs.map((r: any) => Number(r.post_id)))
+  const likeSet = new Set(meLikes.map((r: any) => Number(r.post_id)))
+  return list.map((p) => ({
+    ...p,
+    favorites: fc.get(Number(p.id)) || 0,
+    favorited: favSet.has(Number(p.id)),
+    liked: likeSet.has(Number(p.id))
+  }))
+}
+
 async function handleCommunityPosts(ctx: Ctx) {
   const q = ctx.query
   const p = Math.max(1, parseInt(q.page) || 1)
@@ -910,7 +931,9 @@ async function handleCommunityPosts(ctx: Ctx) {
   }))
   all.sort((a, b) => b._heat - a._heat || String(b.created_at).localeCompare(String(a.created_at)) || Number(b.id) - Number(a.id))
   const total = all.length
-  const list = all.slice((p - 1) * ps, p * ps).map(({ _heat, ...rest }) => rest)
+  const pageRows = all.slice((p - 1) * ps, p * ps).map(({ _heat, ...rest }) => rest)
+  const me = await optionalAuth(ctx.req)
+  const list = await attachPostInteractions(pageRows, me?.id ?? null)
   return ok({ list, total, page: p, pageSize: ps })
 }
 
@@ -921,11 +944,19 @@ async function handleCommunityPostDetail(ctx: Ctx) {
   const umap = await getUsersByIds([raw.author_id])
   const fans = await getAuthorFollowerCounts([raw.author_id])
   const commentsN = await dbCount('post_comments', { post_id: `eq.${id}` })
-  const post = {
+  let post: any = {
     ...raw,
     author_name: umap.get(Number(raw.author_id))?.name ?? null,
     author_followers: fans.get(Number(raw.author_id)) ?? null,
     comments: commentsN
+  }
+  const me = await optionalAuth(ctx.req)
+  post = (await attachPostInteractions([post], me?.id ?? null))[0]
+  // 登录用户浏览帖子详情时记录浏览历史（同一帖子只保留最近一次）
+  if (me) {
+    const seen = await dbCount('post_views', { user_id: `eq.${me.id}`, post_id: `eq.${id}` })
+    if (seen) await dbUpdate('post_views', { user_id: `eq.${me.id}`, post_id: `eq.${id}` }, { viewed_at: now() }, 'user_id,post_id')
+    else await dbInsert('post_views', { user_id: me.id, post_id: id, viewed_at: now() })
   }
   const comments = await commentsOf(id)
   return ok({ post, comments })
@@ -967,9 +998,30 @@ async function handleCommunityPostLike(ctx: Ctx) {
   const id = parseInt(ctx.params.id)
   const post = (await dbSelect('posts', { select: 'id,likes', id: `eq.${id}`, limit: 1 }))[0]
   if (!post) throw new HttpError(404, '动态不存在')
-  const likes = Number(post.likes || 0) + 1
+  const exist = await dbCount('post_likes', { user_id: `eq.${u.id}`, post_id: `eq.${id}` })
+  let likes = Number(post.likes || 0)
+  if (exist) {
+    await dbDelete('post_likes', { user_id: `eq.${u.id}`, post_id: `eq.${id}` })
+    likes = Math.max(0, likes - 1)
+  } else {
+    await dbInsert('post_likes', { user_id: u.id, post_id: id, created_at: now() })
+    likes = likes + 1
+  }
   await dbUpdate('posts', { id: `eq.${id}` }, { likes }, 'id')
-  return ok({ likes })
+  return ok({ likes, liked: !exist })
+}
+
+// 收藏 / 取消收藏社区帖子
+async function handleCommunityPostFavorite(ctx: Ctx) {
+  const u = await requireAuth(ctx.req)
+  const id = parseInt(ctx.params.id)
+  const post = (await dbSelect('posts', { select: 'id', id: `eq.${id}`, limit: 1 }))[0]
+  if (!post) throw new HttpError(404, '动态不存在')
+  const exist = await dbCount('post_favorites', { user_id: `eq.${u.id}`, post_id: `eq.${id}` })
+  if (exist) await dbDelete('post_favorites', { user_id: `eq.${u.id}`, post_id: `eq.${id}` })
+  else await dbInsert('post_favorites', { user_id: u.id, post_id: id, created_at: now() })
+  const favorites = await dbCount('post_favorites', { post_id: `eq.${id}` })
+  return ok({ favorited: !exist, favorites })
 }
 
 async function handleCommunityCommentCreate(ctx: Ctx) {
@@ -1407,6 +1459,53 @@ async function handleUserFollowList(ctx: Ctx, kind: 'followers' | 'following') {
     return { ...pub, followed_at: r.created_at, is_following: mine.has(uid) }
   }).filter(Boolean)
   return ok({ list, total, page: p, pageSize: ps })
+}
+
+// 用户的社区互动记录：收藏 / 点赞 / 浏览过哪些帖子（按时间倒序）
+async function handleUserInteractions(ctx: Ctx) {
+  const userId = parseInt(ctx.params.id)
+  if (!userId) throw new HttpError(404, '用户不存在')
+  const target = await getPublicUser(userId)
+  if (!target) throw new HttpError(404, '用户不存在')
+  const type = ['favorites', 'likes', 'views'].includes(ctx.query.type) ? ctx.query.type : 'favorites'
+  const conf = ({
+    favorites: { table: 'post_favorites', timeCol: 'created_at' },
+    likes: { table: 'post_likes', timeCol: 'created_at' },
+    views: { table: 'post_views', timeCol: 'viewed_at' }
+  } as const)[type as 'favorites' | 'likes' | 'views']
+  const p = Math.max(1, parseInt(ctx.query.page) || 1)
+  const ps = Math.min(50, Math.max(1, parseInt(ctx.query.pageSize) || 20))
+  const total = await dbCount(conf.table, { user_id: `eq.${userId}` })
+  const rows = await dbSelect(conf.table, {
+    user_id: `eq.${userId}`, order: `${conf.timeCol}.desc,post_id.desc`, limit: ps, offset: (p - 1) * ps
+  })
+  const ids = rows.map((r) => Number(r.post_id))
+  if (!ids.length) return ok({ list: [], total, page: p, pageSize: ps, type })
+  const posts = await dbSelect('posts', {
+    select: 'id,author_id,title,content,image_path,tags,category,category_src,likes,created_at', id: inList(ids)
+  })
+  const pmap = new Map(posts.map((x) => [Number(x.id), x]))
+  const [umap, fans, cRows, me] = await Promise.all([
+    getUsersByIds(posts.map((x) => x.author_id)),
+    getAuthorFollowerCounts(posts.map((x) => x.author_id)),
+    dbSelect('post_comments', { select: 'post_id', post_id: inList(ids) }),
+    optionalAuth(ctx.req)
+  ])
+  const cc = new Map<number, number>()
+  for (const c of cRows) cc.set(Number(c.post_id), (cc.get(Number(c.post_id)) || 0) + 1)
+  let list: any[] = rows.map((r) => {
+    const x = pmap.get(Number(r.post_id))
+    if (!x) return null
+    return {
+      ...x,
+      author_name: umap.get(Number(x.author_id))?.name ?? null,
+      author_followers: fans.get(Number(x.author_id)) ?? null,
+      comments: cc.get(Number(x.id)) || 0,
+      interacted_at: (r as any)[conf.timeCol]
+    }
+  }).filter(Boolean)
+  list = await attachPostInteractions(list, me?.id ?? null)
+  return ok({ list, total, page: p, pageSize: ps, type })
 }
 
 async function handleMessagesUnread(ctx: Ctx) {
@@ -1854,6 +1953,7 @@ const ROUTES: Array<{ method: string; re: RegExp; handler: Handler }> = [
   { method: 'POST', re: /^\/community\/posts$/, handler: handleCommunityPostCreate },
   { method: 'GET', re: /^\/community\/posts\/(?<id>\d+)$/, handler: handleCommunityPostDetail },
   { method: 'POST', re: /^\/community\/posts\/(?<id>\d+)\/like$/, handler: handleCommunityPostLike },
+  { method: 'POST', re: /^\/community\/posts\/(?<id>\d+)\/favorite$/, handler: handleCommunityPostFavorite },
   { method: 'POST', re: /^\/community\/posts\/(?<id>\d+)\/comments$/, handler: handleCommunityCommentCreate },
   { method: 'POST', re: /^\/community\/posts\/(?<id>\d+)\/comments\/(?<cid>\d+)\/like$/, handler: handleCommunityCommentLike },
   { method: 'DELETE', re: /^\/community\/posts\/(?<id>\d+)\/comments\/(?<cid>\d+)$/, handler: handleCommunityCommentDelete },
@@ -1873,6 +1973,7 @@ const ROUTES: Array<{ method: string; re: RegExp; handler: Handler }> = [
   { method: 'DELETE', re: /^\/users\/(?<id>\d+)\/follow$/, handler: handleUserUnfollow },
   { method: 'GET', re: /^\/users\/(?<id>\d+)\/followers$/, handler: (ctx) => handleUserFollowList(ctx, 'followers') },
   { method: 'GET', re: /^\/users\/(?<id>\d+)\/following$/, handler: (ctx) => handleUserFollowList(ctx, 'following') },
+  { method: 'GET', re: /^\/users\/(?<id>\d+)\/interactions$/, handler: handleUserInteractions },
   { method: 'GET', re: /^\/users$/, handler: handleUserList },
   { method: 'PATCH', re: /^\/users\/me\/profile$/, handler: handleMyProfileUpdate },
   { method: 'PATCH', re: /^\/users\/(?<id>\d+)$/, handler: handleUserUpdate },
