@@ -2001,6 +2001,7 @@ body { overflow-x: clip; }
 .hero {
   position: relative; padding: 0; gap: 0; align-items: stretch; overflow: hidden;
   min-height: 228px; flex-wrap: nowrap;
+  background: transparent; border: 0; border-radius: 0; box-shadow: none;
 }
 .hero-copy {
   position: relative; z-index: 2; max-width: 68%;
@@ -2016,7 +2017,7 @@ body { overflow-x: clip; }
 /* 文字区上方叠一层由白到透明的柔光，保证标题/正文在图片渐隐区仍清晰可读 */
 .hero::after {
   content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none;
-  background: linear-gradient(90deg, rgba(255,255,255,.97) 0%, rgba(255,255,255,.9) 28%, rgba(255,255,255,.62) 46%, rgba(255,255,255,.12) 62%, rgba(255,255,255,0) 72%);
+  background: linear-gradient(90deg, rgba(247,246,243,.97) 0%, rgba(247,246,243,.9) 28%, rgba(247,246,243,.62) 46%, rgba(247,246,243,.12) 62%, rgba(247,246,243,0) 72%);
 }
 .hero-slide {
   position: absolute; inset: 0; z-index: 1;
