@@ -12,9 +12,12 @@
 
     <!-- 分类卡片：封面 = 该分类讨论最高的宠物照片 -->
     <div class="cat-row">
-      <!-- "全部"入口卡片 -->
+      <!-- "全部"入口卡片：背景 = 热度最高的帖子封面拼图 -->
       <div class="cat-card cat-card-all" :class="{ active: activeCat === '全部' }" @click="selectCat('全部')">
-        <span class="cat-emoji">🐾</span>
+        <div v-if="topPosts.length" class="all-mosaic">
+          <img v-for="(p, i) in topPosts" :key="p.id" :src="p.image_path" :alt="p.title" loading="lazy" :style="{ gridArea: mosaicPos[i] }" />
+        </div>
+        <span v-else class="cat-emoji">🐾</span>
         <div class="cat-mask">
           <div class="cat-name">全部</div>
           <div class="cat-heat">{{ total }} 条动态</div>
@@ -210,6 +213,13 @@ const fileRef = ref(null)
 const form = ref({ title: '', content: '', tags: '', image: '', imgName: '' })
 const followingSet = ref({})
 const followBusy = ref({})
+
+// "全部"卡片拼图：取热度最高的前 5 条有图帖子
+const topPosts = computed(() =>
+  posts.value.filter((p) => p.image_path).sort((a, b) => (b.likes + b.comments) - (a.likes + a.comments)).slice(0, 5)
+)
+// 2列×3行网格，第5张横跨底部
+const mosaicPos = ['1 / 1 / 2 / 2', '1 / 2 / 2 / 3', '2 / 1 / 3 / 2', '2 / 2 / 3 / 3', '3 / 1 / 4 / 3']
 
 const bannerSub = computed(() => {
   if (activeCat.value === '全部') return '共 ' + total.value + ' 条求助与讨论'
