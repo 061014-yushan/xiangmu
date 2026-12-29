@@ -66,6 +66,7 @@
           <div class="post-meta">
             <span class="avatar">{{ (p.author_name || '?').slice(0, 1) }}</span>
             <router-link :to="'/users/' + p.author_id" class="prof-author" @click.stop>{{ p.author_name }}</router-link>
+            <span v-if="p.author_followers != null" class="author-fans" :title="p.author_name + ' 的粉丝数'">{{ p.author_followers }} 粉丝</span>
             <template v-if="auth.user?.id !== p.author_id">
               <button
                 type="button" class="follow-mini" :class="{ on: !!followingSet[p.author_id] }"

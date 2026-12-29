@@ -531,6 +531,7 @@ textarea { resize: vertical; min-height: 70px; }
 .prof-link:hover { background: #eee4d9; text-decoration: none; }
 .prof-author { color: var(--text); font-weight: 600; }
 .prof-author:hover { color: var(--brand); text-decoration: none; }
+.author-fans { font-size: 12px; color: var(--muted); white-space: nowrap; }
 .c-author { color: var(--muted); font-weight: 600; font-size: 12px; }
 
 /* ---------- 爱心活动：首页推文式卡片 ---------- */
@@ -610,6 +611,23 @@ textarea { resize: vertical; min-height: 70px; }
 .prof-quick-item .pq-ico { font-size: 22px; line-height: 1.2; }
 .prof-quick-item b { font-size: 14px; }
 .prof-quick-item small { font-size: 11px; color: var(--muted); }
+.prof-settings-card { margin-top: 16px; }
+.psc-row {
+  display: flex; align-items: center; gap: 12px; width: 100%; text-align: left;
+  padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px;
+  background: #fdfbf8; color: var(--text); cursor: pointer;
+  transition: border-color .15s, background .15s;
+}
+.psc-row:hover { border-color: var(--brand); background: #fff9f4; }
+.psc-ico { font-size: 20px; line-height: 1; flex: none; }
+.psc-main { flex: 1; min-width: 0; }
+.psc-main b { display: block; font-size: 14px; }
+.psc-main small { display: block; margin-top: 3px; font-size: 12px; line-height: 1.5; }
+.psc-arrow { flex: none; font-size: 12.5px; font-weight: 700; color: var(--brand-dark); }
+@media (max-width: 640px) {
+  .psc-row { flex-wrap: wrap; }
+  .psc-arrow { margin-left: auto; }
+}
 .prof-tabs { margin-top: 16px; }
 .prof-bar { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-bottom: 14px; }
 .prof-list { display: flex; flex-direction: column; gap: 12px; }

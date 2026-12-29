@@ -28,11 +28,11 @@
         </div>
       </div>
       <div class="prof-stats">
-        <button v-if="!followersHidden" type="button" class="prof-stat" title="查看关注者" @click="openFollowList('followers')">
-          <b>{{ d.followers ?? 0 }}</b><span>关注者</span>
+        <button v-if="!followersHidden" type="button" class="prof-stat" title="查看粉丝（关注者）" @click="openFollowList('followers')">
+          <b>{{ d.followers ?? 0 }}</b><span>粉丝</span>
         </button>
-        <div v-else class="prof-stat" title="该用户未开放关注者">
-          <b>私密</b><span>关注者</span>
+        <div v-else class="prof-stat" title="该用户未开放粉丝列表">
+          <b>私密</b><span>粉丝</span>
         </div>
         <button type="button" class="prof-stat" title="查看正在关注" @click="openFollowList('following')">
           <b>{{ d.following ?? 0 }}</b><span>正在关注</span>
@@ -57,6 +57,19 @@
           <span class="pq-ico">🐾</span><b>我的救助</b><small>我登记过的救助记录</small>
         </router-link>
       </div>
+    </div>
+
+    <!-- 设置与隐私（仅本人可见：明确入口，避免藏在昵称旁） -->
+    <div v-if="isMe" class="card prof-settings-card">
+      <div class="prof-quick-title">设置与隐私</div>
+      <button type="button" class="psc-row" @click="openSettings">
+        <span class="psc-ico">🔒</span>
+        <div class="psc-main">
+          <b>关注者对外开放</b>
+          <small class="muted">当前：{{ d.user.followers_public !== false ? '已开放，其他人可以查看你的粉丝名单和数量' : '仅自己可见，其他人看不到你的粉丝' }}</small>
+        </div>
+        <span class="psc-arrow">去设置 →</span>
+      </button>
     </div>
 
     <!-- 企业 / 机构认证（仅本人可见） -->
@@ -221,7 +234,7 @@
           <div class="settings-row">
             <div class="settings-main">
               <b>关注者对外开放</b>
-              <p class="muted small">开启后，其他人可以查看你的关注者名单与数量；关闭后仅自己可见。</p>
+              <p class="muted small">开启后，其他人可以查看你的粉丝（关注者）名单与数量；关闭后仅自己可见。</p>
             </div>
             <button type="button" class="priv-switch" :class="{ on: sf.followers_public }"
                     role="switch" :aria-checked="!!sf.followers_public" :disabled="setBusy"
@@ -283,7 +296,7 @@
         </div>
         <div class="follow-list">
           <div v-if="fl.loading" class="muted small follow-empty">加载中...</div>
-          <div v-else-if="fl.type === 'followers' && followersHidden" class="muted small follow-empty">🔒 该用户未开放关注者列表</div>
+          <div v-else-if="fl.type === 'followers' && followersHidden" class="muted small follow-empty">🔒 该用户未开放粉丝列表</div>
           <div v-else-if="!fl.list.length" class="muted small follow-empty">暂时还没有{{ flTitle }}～</div>
           <div v-for="u in fl.list" :key="u.id" class="follow-row">
             <span class="avatar">{{ (u.name || 'U').slice(0, 1) }}</span>
@@ -460,7 +473,7 @@ async function openChat() {
 
 // 关注者 / 正在关注列表
 const fl = ref({ show: false, type: 'followers', list: [], total: 0, loading: false })
-const flTitle = computed(() => fl.value.type === 'followers' ? '关注者' : '正在关注')
+const flTitle = computed(() => fl.value.type === 'followers' ? '粉丝' : '正在关注')
 async function openFollowList(type) {
   if (type === 'followers' && followersHidden.value) {
     fl.value = { show: true, type, list: [], total: 0, loading: false }

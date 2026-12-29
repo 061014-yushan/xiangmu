@@ -867,6 +867,25 @@ async function handleCommunityCategories() {
   return ok({ list })
 }
 
+// 作者粉丝数（受「关注者对外开放」隐私开关约束；关闭公开时返回 null）
+async function getAuthorFollowerCounts(ids: Array<number | null | undefined>): Promise<Map<number, number | null>> {
+  const uniq = [...new Set(ids.filter((x): x is number => x !== null && x !== undefined && !Number.isNaN(Number(x))).map(Number))]
+  const map = new Map<number, number | null>()
+  if (!uniq.length) return map
+  const [rows, users] = await Promise.all([
+    dbSelect('follows', { select: 'following_id', following_id: inList(uniq) }),
+    dbSelect('users', { select: 'id,followers_public', id: inList(uniq) })
+  ])
+  const publicSet = new Set(users.filter((u) => u.followers_public !== 0).map((u) => Number(u.id)))
+  const counts = new Map<number, number>()
+  for (const r of rows) {
+    const fid = Number(r.following_id)
+    counts.set(fid, (counts.get(fid) || 0) + 1)
+  }
+  for (const id of uniq) map.set(id, publicSet.has(id) ? (counts.get(id) || 0) : null)
+  return map
+}
+
 async function handleCommunityPosts(ctx: Ctx) {
   const q = ctx.query
   const p = Math.max(1, parseInt(q.page) || 1)
@@ -881,9 +900,11 @@ async function handleCommunityPosts(ctx: Ctx) {
   const cc = new Map<number, number>()
   for (const c of cRows) cc.set(Number(c.post_id), (cc.get(Number(c.post_id)) || 0) + 1)
   const umap = await getUsersByIds(rows.map((r) => r.author_id))
+  const fans = await getAuthorFollowerCounts(rows.map((r) => r.author_id))
   const all = rows.map((r) => ({
     ...r,
     author_name: umap.get(Number(r.author_id))?.name ?? null,
+    author_followers: fans.get(Number(r.author_id)) ?? null,
     comments: cc.get(Number(r.id)) || 0,
     _heat: Number(r.likes || 0) + (cc.get(Number(r.id)) || 0)
   }))
@@ -898,8 +919,14 @@ async function handleCommunityPostDetail(ctx: Ctx) {
   const raw = (await dbSelect('posts', { id: `eq.${id}`, limit: 1 }))[0]
   if (!raw) throw new HttpError(404, '动态不存在')
   const umap = await getUsersByIds([raw.author_id])
+  const fans = await getAuthorFollowerCounts([raw.author_id])
   const commentsN = await dbCount('post_comments', { post_id: `eq.${id}` })
-  const post = { ...raw, author_name: umap.get(Number(raw.author_id))?.name ?? null, comments: commentsN }
+  const post = {
+    ...raw,
+    author_name: umap.get(Number(raw.author_id))?.name ?? null,
+    author_followers: fans.get(Number(raw.author_id)) ?? null,
+    comments: commentsN
+  }
   const comments = await commentsOf(id)
   return ok({ post, comments })
 }

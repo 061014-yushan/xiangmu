@@ -46,6 +46,8 @@ function parseTags(input) {
 
 const POST_SELECT = `
   SELECT p.*, u.name AS author_name,
+         CASE WHEN u.followers_public = 0 THEN NULL
+              ELSE (SELECT COUNT(*) FROM follows f WHERE f.following_id = p.author_id) END AS author_followers,
          (SELECT COUNT(*) FROM post_comments c WHERE c.post_id = p.id) AS comments
     FROM posts p
     JOIN users u ON u.id = p.author_id
