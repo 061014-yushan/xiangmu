@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 360" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffe7cf"/>
+      <stop offset="0.48" stop-color="#ffd4b0"/>
+      <stop offset="1" stop-color="#f7b48a"/>
+    </linearGradient>
+    <radialGradient id="glow1" cx="0.18" cy="0.28" r="0.62">
+      <stop offset="0" stop-color="#fff9f0" stop-opacity="0.92"/>
+      <stop offset="1" stop-color="#fff9f0" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glow2" cx="0.86" cy="0.12" r="0.58">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.6"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+    <symbol id="paw" viewBox="0 0 100 100">
+      <ellipse cx="50" cy="67" rx="23" ry="18"/>
+      <ellipse cx="21" cy="43" rx="9" ry="12.5" transform="rotate(-22 21 43)"/>
+      <ellipse cx="39" cy="26" rx="9" ry="13" transform="rotate(-7 39 26)"/>
+      <ellipse cx="61" cy="26" rx="9" ry="13" transform="rotate(7 61 26)"/>
+      <ellipse cx="79" cy="43" rx="9" ry="12.5" transform="rotate(22 79 43)"/>
+    </symbol>
+  </defs>
+
+  <rect width="1200" height="360" fill="url(#bg)"/>
+  <rect width="1200" height="360" fill="url(#glow1)"/>
+  <rect width="1200" height="360" fill="url(#glow2)"/>
+
+  <!-- 柔和光斑 -->
+  <circle cx="1030" cy="52" r="140" fill="#ffffff" opacity="0.16"/>
+  <circle cx="120" cy="330" r="170" fill="#ffffff" opacity="0.15"/>
+  <circle cx="640" cy="320" r="110" fill="#ff9f63" opacity="0.2"/>
+  <circle cx="860" cy="250" r="60" fill="#fff3e4" opacity="0.35"/>
+  <circle cx="320" cy="60" r="46" fill="#fff3e4" opacity="0.3"/>
+
+  <!-- 爪印 -->
+  <g fill="#e07a35">
+    <use href="#paw" x="110" y="58" width="96" height="96" opacity="0.18" transform="rotate(-16 158 106)"/>
+    <use href="#paw" x="235" y="205" width="70" height="70" opacity="0.13" transform="rotate(12 270 240)"/>
+    <use href="#paw" x="430" y="96" width="54" height="54" opacity="0.1" transform="rotate(-8 457 123)"/>
+    <use href="#paw" x="575" y="232" width="82" height="82" opacity="0.14" transform="rotate(18 616 273)"/>
+    <use href="#paw" x="760" y="96" width="62" height="62" opacity="0.12" transform="rotate(-12 791 127)"/>
+    <use href="#paw" x="914" y="214" width="92" height="92" opacity="0.16" transform="rotate(10 960 260)"/>
+    <use href="#paw" x="1072" y="66" width="58" height="58" opacity="0.12" transform="rotate(24 1101 95)"/>
+  </g>
+  <g fill="#ffffff">
+    <use href="#paw" x="338" y="288" width="42" height="42" opacity="0.3" transform="rotate(-20 359 309)"/>
+    <use href="#paw" x="700" y="52" width="38" height="38" opacity="0.28" transform="rotate(14 719 71)"/>
+    <use href="#paw" x="1010" y="300" width="40" height="40" opacity="0.26" transform="rotate(-10 1030 320)"/>
+  </g>
+
+  <!-- 小骨头点缀 -->
+  <g fill="#ffffff" opacity="0.3">
+    <rect x="828" y="52" width="42" height="9" rx="4.5" transform="rotate(-24 849 56)"/>
+    <circle cx="828" cy="50" r="7" transform="rotate(-24 849 56)"/>
+    <circle cx="827" cy="62" r="7"/>
+    <circle cx="871" cy="41" r="7"/>
+    <circle cx="872" cy="53" r="7"/>
+  </g>
+</svg>

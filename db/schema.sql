@@ -23,6 +23,7 @@ CREATE TABLE IF NOT EXISTS users (
   org_name      TEXT,                                       -- 审核通过的机构名称（公开展示）
   avatar        TEXT,                                       -- 主页头像（/uploads/xxx）
   bio           TEXT,                                       -- 个性签名
+  cover         TEXT,                                       -- 个人主页背景图（/uploads/xxx，空则用系统默认背景）
   followers_public INTEGER NOT NULL DEFAULT 1
                 CHECK (followers_public IN (0,1)),          -- 关注者是否对外开放（1 公开 / 0 仅自己可见）
   disabled      INTEGER NOT NULL DEFAULT 0

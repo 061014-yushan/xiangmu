@@ -402,6 +402,9 @@ async function handleRegister(ctx: Ctx) {
   }, 'id,username,name,role,verified,org_verified,org_name')
   user.verified = !!user.verified
   user.org_verified = !!user.org_verified
+  user.avatar = null
+  user.bio = null
+  user.cover = null
   const token = await signToken({ id: Number(user.id), username: user.username, role: user.role })
   return ok({ token, user }, verifiedUser ? '该身份已实名，已自动同步，无需重复认证' : 'ok')
 }
@@ -415,7 +418,7 @@ async function handleLogin(ctx: Ctx) {
   const pub = {
     id: u.id, username: u.username, name: u.name, role: u.role,
     verified: !!u.verified, org_verified: !!u.org_verified, org_name: u.org_name || null,
-    avatar: u.avatar || null, bio: u.bio || null,
+    avatar: u.avatar || null, bio: u.bio || null, cover: u.cover || null,
     followers_public: u.followers_public !== 0
   }
   const token = await signToken({ id: Number(u.id), username: u.username, role: u.role })
@@ -425,7 +428,7 @@ async function handleLogin(ctx: Ctx) {
 async function handleMe(ctx: Ctx) {
   const u = await requireAuth(ctx.req)
   const rows = await dbSelect('users', {
-    select: 'id,username,name,avatar,bio,followers_public,role,phone,verified,verified_at,org_verified,org_name', id: `eq.${u.id}`, limit: 1
+    select: 'id,username,name,avatar,bio,cover,followers_public,role,phone,verified,verified_at,org_verified,org_name', id: `eq.${u.id}`, limit: 1
   })
   if (!rows[0]) throw new HttpError(401, '用户不存在')
   const row = rows[0]
@@ -1270,7 +1273,7 @@ async function handleUserProfile(ctx: Ctx) {
   const id = parseInt(ctx.params.id)
   const me = await optionalAuth(ctx.req)
   const uRow = (await dbSelect('users', {
-    select: 'id,name,avatar,bio,followers_public,role,verified,org_verified,org_name,created_at', id: `eq.${id}`, limit: 1
+    select: 'id,name,avatar,bio,cover,followers_public,role,verified,org_verified,org_name,created_at', id: `eq.${id}`, limit: 1
   }))[0]
   if (!uRow) throw new HttpError(404, '用户不存在')
   uRow.verified = !!uRow.verified
@@ -1371,13 +1374,21 @@ async function handleMyProfileUpdate(ctx: Ctx) {
       patch.avatar = p
     }
   }
+  if (b.cover !== undefined) {
+    if (b.cover === null || b.cover === '') patch.cover = null
+    else {
+      const p = ownUploadPath(b.cover)
+      if (!p) throw new HttpError(422, '背景图必须是本站上传的图片')
+      patch.cover = p
+    }
+  }
   if (b.followers_public !== undefined) {
     if (![true, false, 0, 1].includes(b.followers_public)) throw new HttpError(422, '关注者公开设置不正确')
     patch.followers_public = b.followers_public ? 1 : 0
   }
   if (Object.keys(patch).length) await dbUpdate('users', { id: `eq.${u.id}` }, patch, 'id')
   const row = (await dbSelect('users', {
-    select: 'id,username,name,avatar,bio,followers_public,role,verified,org_verified,org_name', id: `eq.${u.id}`, limit: 1
+    select: 'id,username,name,avatar,bio,cover,followers_public,role,phone,verified,org_verified,org_name', id: `eq.${u.id}`, limit: 1
   }))[0]
   if (!row) throw new HttpError(401, '用户不存在')
   row.verified = !!row.verified

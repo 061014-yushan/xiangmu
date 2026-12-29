@@ -1,7 +1,21 @@
 <template>
   <div v-if="d">
-    <!-- 用户信息卡（抖音式布局：头像+昵称 → 数据行 → 按钮行 → 简介） -->
+    <!-- 用户信息卡（抖音式布局：背景图 → 头像+昵称 → 数据行 → 按钮行 → 简介） -->
     <div class="card prof-head">
+      <!-- 主页背景图：用户可自行更换，未设置时使用系统默认统一背景 -->
+      <div class="prof-cover">
+        <img v-if="d.user.cover" :src="assetUrl(d.user.cover)" class="prof-cover-img" alt="主页背景" />
+        <img v-else :src="defaultCover" class="prof-cover-img" alt="默认主页背景" />
+        <div v-if="isMe" class="prof-cover-acts">
+          <button type="button" class="prof-cover-btn" :disabled="coverBusy" @click="pickCover">
+            {{ coverBusy ? '处理中…' : '🖼 更换背景' }}
+          </button>
+          <button v-if="d.user.cover" type="button" class="prof-cover-btn ghost" :disabled="coverBusy" @click="resetCover">恢复默认</button>
+        </div>
+        <input ref="coverInput" type="file" accept="image/*" hidden @change="onCoverFile" />
+      </div>
+
+      <div class="prof-body">
       <div class="prof-top">
         <span class="prof-avatar">
           <img v-if="d.user.avatar" :src="assetUrl(d.user.avatar)" :alt="d.user.name" />
@@ -49,6 +63,7 @@
 
       <p v-if="d.user.bio" class="prof-bio">{{ d.user.bio }}</p>
       <p v-else-if="isMe" class="muted small prof-bio-empty">还没有填写简介，点击「编辑资料」写一句吧</p>
+      </div>
     </div>
 
     <!-- 我的登记与申请（仅本人可见：从顶部收拢到「我的」） -->
@@ -398,6 +413,7 @@ import EmptyState from '@/components/EmptyState.vue'
 import HealthCard from '@/components/HealthCard.vue'
 import { assetUrl } from '@/utils/assets'
 import { toast } from '@/utils/toast'
+import defaultCover from '@/assets/default-cover.svg'
 
 const EMOJI = { 猫咪: '🐱', 狗狗: '🐶', 兔子: '🐰', 鸟类: '🐦', 爬宠: '🦎', 其他: '🐾' }
 const EMOJI_A = { cat: '🐱', dog: '🐶', other: '🐾' }
@@ -408,6 +424,39 @@ const d = ref(null)
 const tab = ref('posts')
 const opened = ref(null)
 const viewer = ref('')
+
+// 主页背景图（仅本人可更换；未设置时展示系统默认背景）
+const coverInput = ref(null)
+const coverBusy = ref(false)
+function pickCover() {
+  coverInput.value?.click()
+}
+async function onCoverFile(e) {
+  const file = e.target.files?.[0]
+  e.target.value = ''
+  if (!file) return
+  if (!/^image\//.test(file.type)) return toast('请选择图片文件')
+  if (file.size > 5 * 1024 * 1024) return toast('图片不能超过 5MB')
+  coverBusy.value = true
+  try {
+    const up = (await Upload.upload(file)).data
+    const updated = (await Users.updateMe({ cover: up.path || up.url })).data
+    auth.applyUser(updated)
+    if (d.value) Object.assign(d.value.user, { cover: updated.cover })
+    toast('背景图已更换', 'ok')
+  } catch { /* 统一提示 */ }
+  coverBusy.value = false
+}
+async function resetCover() {
+  coverBusy.value = true
+  try {
+    const updated = (await Users.updateMe({ cover: null })).data
+    auth.applyUser(updated)
+    if (d.value) d.value.user.cover = null
+    toast('已恢复默认背景', 'ok')
+  } catch { /* 统一提示 */ }
+  coverBusy.value = false
+}
 
 // 编辑主页资料（仅本人）
 const showEdit = ref(false)
