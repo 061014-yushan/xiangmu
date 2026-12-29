@@ -72,10 +72,15 @@
               <p class="c-text">{{ c.content }}</p>
               <div class="c-acts">
                 <button type="button" class="c-like" :class="{ liked: !!cLiked[c.id] }" :aria-pressed="!!cLiked[c.id]" :title="cLiked[c.id] ? '取消点赞' : '点赞这条评论'" @click.stop="likeComment(c)">
-                  {{ cLiked[c.id] ? '❤️' : '🤍' }} {{ c.likes || 0 }}
+                  <svg class="c-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>
+                  {{ c.likes || 0 }}
                 </button>
                 <button v-if="!isMine(c)" type="button" class="c-like c-dislike" :class="{ disliked: !!cDisliked[c.id] }" :aria-pressed="!!cDisliked[c.id]" :title="cDisliked[c.id] ? '取消不感兴趣，恢复显示' : '不感兴趣，折叠这条评论'" @click.stop="toggleDislike(c)">
-                  💔 不感兴趣
+                  <svg class="c-ic c-ic-broken" viewBox="0 0 24 24" aria-hidden="true">
+                    <path class="c-ic-fill" d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>
+                    <path class="c-ic-crack" d="M12 8.5 10.6 10.6 13 12.2 11.4 14.2 12.6 16"/>
+                  </svg>
+                  不感兴趣
                 </button>
                 <button v-if="isMine(c)" type="button" class="c-del-text" @click="delTarget = c">删除</button>
               </div>

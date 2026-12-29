@@ -752,8 +752,14 @@ textarea { resize: vertical; min-height: 70px; }
 .c-new-tag { display: inline-block; margin: 0 3px; padding: 0 7px; border-radius: 6px; background: var(--ok-light); color: var(--ok); font-size: 10px; font-weight: 700; }
 .c-acts { display: flex; align-items: center; gap: 12px; margin-top: 3px; }
 .c-like, .c-del-text { border: none; background: transparent; padding: 1px 2px; font-size: 12px; cursor: pointer; color: var(--muted); font-family: inherit; }
+.c-like { display: inline-flex; align-items: center; gap: 3px; line-height: 1.2; }
+.c-ic { width: 13px; height: 13px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 .c-like:hover, .c-like.liked { color: var(--brand); font-weight: 700; }
+.c-like.liked .c-ic:not(.c-ic-broken) { fill: currentColor; }
 .c-dislike:hover, .c-dislike.disliked { color: var(--brand); font-weight: 700; }
+.c-dislike.disliked .c-ic-fill { fill: currentColor; }
+.c-dislike.disliked .c-ic-crack { stroke: #fff; stroke-width: 1.7; }
+.c-dislike:not(.disliked) .c-ic-crack { opacity: .55; }
 .c-del-text:hover { color: var(--danger); text-decoration: underline; }
 .comment.c-folded { background: #f7f4f1; border: 1px dashed var(--line); border-radius: var(--radius-sm); padding: 7px 8px; margin: -7px -8px; opacity: .9; }
 .comment.c-folded .avatar { filter: grayscale(.5); }
