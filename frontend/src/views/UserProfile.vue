@@ -69,7 +69,7 @@
       </div>
     </div>
 
-    <!-- 分窗：社区动态 / 救助日记 / 收藏 / 点赞 / 浏览记录 -->
+    <!-- 分窗：社区动态 / 救助日记 / 点赞 / 收藏 / 浏览记录 -->
     <div class="upd-tabs prof-tabs">
       <button class="upd-tab" :class="{ active: tab === 'posts' }" @click="tab = 'posts'">
         <span class="upd-tab-ico">💬</span>
@@ -83,17 +83,17 @@
         <span class="upd-tab-sub">救助中心动态 / 领养人分享</span>
         <span class="upd-tab-n">{{ d.counts.updates }} 篇</span>
       </button>
-      <button class="upd-tab" :class="{ active: tab === 'favorites' }" @click="setItab('favorites')">
-        <span class="upd-tab-ico">⭐</span>
-        <span class="upd-tab-tt">收藏</span>
-        <span class="upd-tab-sub">收藏过的帖子</span>
-        <span class="upd-tab-n">{{ itab === 'favorites' ? itotal : '' }}</span>
-      </button>
       <button class="upd-tab" :class="{ active: tab === 'likes' }" @click="setItab('likes')">
         <span class="upd-tab-ico">❤️</span>
         <span class="upd-tab-tt">点赞</span>
         <span class="upd-tab-sub">点赞过的帖子</span>
         <span class="upd-tab-n">{{ itab === 'likes' ? itotal : '' }}</span>
+      </button>
+      <button class="upd-tab" :class="{ active: tab === 'favorites' }" @click="setItab('favorites')">
+        <span class="upd-tab-ico">⭐</span>
+        <span class="upd-tab-tt">收藏</span>
+        <span class="upd-tab-sub">收藏过的帖子</span>
+        <span class="upd-tab-n">{{ itab === 'favorites' ? itotal : '' }}</span>
       </button>
       <button v-if="isMe" class="upd-tab" :class="{ active: tab === 'views' }" @click="setItab('views')">
         <span class="upd-tab-ico">🕘</span>
