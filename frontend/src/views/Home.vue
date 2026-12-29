@@ -151,7 +151,7 @@ function goClinic() {
   const k = clinicKw.value.trim()
   router.push(k ? { path: '/videos', query: { keyword: k } } : '/videos')
 }
-const q = reactive({ keyword: '', topic: '', adoption_type: '', type: '', status: '', page: 1, pageSize: 9 })
+const q = reactive({ keyword: '', topic: '', adoption_type: '', type: '', status: '', page: 1, pageSize: 12 })
 const list = ref([]), total = ref(0), loading = ref(true)
 const activities = ref([])
 const summary = ref({ topics: { stray: 0, home: 0, exotic: 0 }, adoption: { stray: 0, transfer: 0 } })
