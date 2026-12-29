@@ -6,13 +6,6 @@
       <div class="prof-cover" :class="{ 'has-custom': !!d.user.cover }">
         <img v-if="d.user.cover" :src="assetUrl(d.user.cover)" class="prof-cover-img" alt="主页背景" />
         <img v-else :src="defaultCover" class="prof-cover-img" alt="默认主页背景" />
-        <div v-if="isMe" class="prof-cover-acts">
-          <button type="button" class="prof-cover-btn" :disabled="coverBusy" @click="pickCover">
-            {{ coverBusy ? '处理中…' : '🖼 更换背景' }}
-          </button>
-          <button v-if="d.user.cover" type="button" class="prof-cover-btn ghost" :disabled="coverBusy" @click="resetCover">恢复默认</button>
-        </div>
-        <input ref="coverInput" type="file" accept="image/*" hidden @change="onCoverFile" />
       </div>
 
       <div class="prof-body">
@@ -64,6 +57,15 @@
       <p v-if="d.user.bio" class="prof-bio">{{ d.user.bio }}</p>
       <p v-else-if="isMe" class="muted small prof-bio-empty">还没有填写简介，点击「编辑资料」写一句吧</p>
       </div>
+
+      <!-- 背景图操作按钮：放在内容层之上，避免被 .prof-body 遮挡无法点击 -->
+      <div v-if="isMe" class="prof-cover-acts">
+        <button type="button" class="prof-cover-btn" :disabled="coverBusy" @click="pickCover">
+          {{ coverBusy ? '处理中…' : '🖼 更换背景' }}
+        </button>
+        <button v-if="d.user.cover" type="button" class="prof-cover-btn ghost" :disabled="coverBusy" @click="resetCover">恢复默认</button>
+      </div>
+      <input ref="coverInput" type="file" accept="image/*" hidden @change="onCoverFile" />
     </div>
 
     <!-- 我的登记与申请（仅本人可见：从顶部收拢到「我的」） -->
