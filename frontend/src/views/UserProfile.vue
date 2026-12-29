@@ -89,13 +89,13 @@
         <span class="upd-tab-ico">💬</span>
         <span class="upd-tab-tt">社区动态</span>
         <span class="upd-tab-sub">发布的求助、分享与讨论</span>
-        <span class="upd-tab-n">{{ d.counts.posts }} 条</span>
+        <span class="upd-tab-n">{{ d.counts.posts }}</span>
       </button>
       <button class="upd-tab" :class="{ active: tab === 'updates' }" @click="tab = 'updates'">
         <span class="upd-tab-ico">📔</span>
         <span class="upd-tab-tt">救助日记</span>
         <span class="upd-tab-sub">救助中心动态 / 领养人分享</span>
-        <span class="upd-tab-n">{{ d.counts.updates }} 篇</span>
+        <span class="upd-tab-n">{{ d.counts.updates }}</span>
       </button>
       <button class="upd-tab" :class="{ active: tab === 'likes' }" @click="setItab('likes')">
         <span class="upd-tab-ico">❤️</span>
