@@ -1008,12 +1008,12 @@ async function load() {
   try {
     const data = (await Profiles.get(route.params.id)).data
     d.value = data
-    // 支持用毛孩号访问：拿到真实用户后规范化为 /users/:id，后续关注/私信等接口统一用内部 id
-    if (String(data.user.id) !== String(route.params.id)) {
-      router.replace({ path: `/users/${data.user.id}`, query: { ...route.query } })
-    }
+    // 支持用毛孩号访问：拿到真实用户后规范化为 /users/:id，后续关注/私信/互动等接口统一用内部 id
+    const needNormalize = String(data.user.id) !== String(route.params.id)
+    if (needNormalize) router.replace({ path: `/users/${data.user.id}`, query: { ...route.query } })
     if (!isMe.value && itab.value === 'views') itab.value = 'favorites'
-    loadInteractions(true)
+    // 用毛孩号首次进入时先不拉互动记录（等地址规范化为内部 id 后由 watch 触发第二次加载）
+    if (!needNormalize) loadInteractions(true)
     if (!isMe.value && route.query.add === '1') addPromptOpen.value = true
   }
   catch { /* 统一提示 */ }
