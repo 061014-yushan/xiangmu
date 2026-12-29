@@ -5,6 +5,10 @@
         <h2>守护驿站</h2>
         <p>按专题查看毛孩档案，或浏览救助日记。</p>
       </div>
+      <div class="topics-hero-acts">
+        <router-link to="/rescues/new" class="btn">＋ 救助登记</router-link>
+        <router-link to="/rescues" class="btn ghost">我的救助</router-link>
+      </div>
     </div>
 
     <!-- 数据总览：未救助 / 已救助（救助中 · 待领养 · 已领养） -->

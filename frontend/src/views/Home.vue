@@ -30,7 +30,10 @@
           <h3>守护驿站</h3>
           <p>按专题查看毛孩档案与救助日记</p>
         </div>
-        <router-link to="/topics" class="btn ghost sm">查看全部 →</router-link>
+        <div class="topic-strip-acts">
+          <router-link to="/rescues/new" class="btn sm">＋ 救助登记</router-link>
+          <router-link to="/topics" class="btn ghost sm">查看全部 →</router-link>
+        </div>
       </div>
       <div class="topic-strip-grid">
         <router-link v-for="t in TOPIC_LIST" :key="t.key" :to="'/topics?topic=' + t.key"

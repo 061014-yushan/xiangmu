@@ -62,4 +62,12 @@ router.beforeEach(async (to) => {
   return true
 })
 
+// 部署更新后旧页面标签可能引用了已下线的 chunk：自动整页刷新到目标地址，避免白屏
+router.onError((err, to) => {
+  const msg = String((err && err.message) || err || '')
+  if (/Failed to fetch dynamically imported module|Importing a module script failed|Loading chunk|error loading dynamically imported module/i.test(msg)) {
+    window.location.assign(to && to.fullPath ? to.fullPath : window.location.href)
+  }
+})
+
 export default router
