@@ -14,7 +14,7 @@
 
   <div v-else class="card rescue-card">
     <h2>救助登记</h2>
-    <p class="muted small">可为一只新的宠物建档并记录首次救助，系统会自动归入对应专题（街角守望 / 宠爱接力 / 异宠守护，识别不出时归入「其他」）；或对已有动物补充一条救助记录。</p>
+    <p class="muted small">可为一只新的宠物建档并记录首次救助，或对已有动物补充一条救助记录。所属专题无需选择：从某个专题进入会自动归入该专题（街角守望 / 宠爱接力 / 异宠守护），从首页登记由系统按填写内容自动识别，识别不出时归入「其他」。</p>
     <p v-if="!auth.isLoggedIn" class="field-hint guest-notice">🔒 未登录也可以先填写登记信息；点击「提交登记」或上传照片时会提示先登录，登录后自动回到本页并保留已填内容。</p>
     <label>救助动作</label>
     <select v-model="f.action">
