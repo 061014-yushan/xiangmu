@@ -3,7 +3,7 @@
     <!-- 大类入口 -->
     <div class="ctabs">
       <button v-for="c in tabList" :key="c" class="ctab" :class="{ active: activeCat === c }" @click="selectCat(c)">
-        {{ c === '全部' ? '🏠 全部' : EMOJI[c] + ' ' + c }}
+        {{ c }}
       </button>
     </div>
 
@@ -12,7 +12,7 @@
       <img v-if="bannerImg" class="banner-main" :src="bannerImg" :key="bannerImg" alt="" :style="{ objectPosition: bannerPos }" />
       <span v-else class="banner-emoji">{{ EMOJI[activeCat] || '🐾' }}</span>
       <div class="banner-mask">
-        <span class="banner-title">{{ activeCat === '全部' ? '毛孩之家 · 宠物社区' : (EMOJI[activeCat] || '🐾') + ' ' + activeCat + ' 专区' }}</span>
+        <span class="banner-title">{{ activeCat === '全部' ? '毛孩之家 · 宠物社区' : activeCat }}</span>
         <span class="banner-sub">{{ bannerSub }}</span>
       </div>
     </div>
@@ -27,7 +27,7 @@
         <img v-if="catCover(c)" :src="catCover(c)" :alt="c.category" loading="lazy" :style="{ objectPosition: catPos(c.category) }" />
         <span v-else class="cat-emoji">{{ EMOJI[c.category] }}</span>
         <div class="cat-mask">
-          <div class="cat-name">{{ EMOJI[c.category] }} {{ c.category }}</div>
+          <div class="cat-name">{{ c.category }}</div>
           <div class="cat-heat">{{ c.posts }} 条动态 · 热度 {{ c.heat }}</div>
         </div>
       </div>
@@ -38,23 +38,23 @@
 
     <!-- 实名 / 登录提示 -->
     <div v-if="auth.isLoggedIn && !auth.verified" class="alert warn">
-      🛡️ 社区内容涉及动物的生命安全，发布前需要完成实名认证。
-      <router-link to="/verify" class="btn sm">立即实名</router-link>
+      发布动态前请先完成实名认证。
+      <router-link to="/verify" class="btn sm">去实名</router-link>
     </div>
     <div v-else-if="!auth.isLoggedIn" class="alert info">
-      👋 登录后即可发布动态、评论和点赞，帮助更多毛孩被看见。
+      登录后可以发布动态，并在帖子详情中评论、点赞。
       <router-link to="/login" class="btn sm">去登录</router-link>
     </div>
 
-    <!-- 帖子流 -->
+    <!-- 帖子流：列表只展示基本信息，点进详情页再看图片、评论和点赞 -->
     <div v-if="posts.length" style="display:flex;flex-direction:column">
-      <div v-for="p in posts" :key="p.id" class="card post-card">
-        <div class="post-img" @click="openViewer(p.image_path)">
+      <div v-for="p in posts" :key="p.id" class="card post-card" @click="openPost(p.id)">
+        <div class="post-img">
           <img v-if="p.image_path" :src="p.image_path" loading="lazy" :alt="p.title" />
           <span v-else>{{ EMOJI[p.category] }}</span>
         </div>
         <div class="post-body">
-          <h3 class="post-title" @click="toggle(p)">{{ p.title }}</h3>
+          <h3 class="post-title">{{ p.title }}</h3>
           <div class="post-tags">
             <span class="chip">{{ EMOJI[p.category] }} {{ p.category }}</span>
             <span v-if="p.category_src === 'ai'" class="tag rescuing">🔍 AI 图片识别</span>
@@ -64,52 +64,20 @@
           </div>
           <p v-if="p.content" class="post-text">{{ p.content }}</p>
           <div class="post-meta">
-            <span class="avatar">{{ p.author_name.slice(0, 1) }}</span>
-            <router-link :to="'/users/' + p.author_id" class="prof-author">{{ p.author_name }}</router-link>
+            <span class="avatar">{{ (p.author_name || '?').slice(0, 1) }}</span>
+            <router-link :to="'/users/' + p.author_id" class="prof-author" @click.stop>{{ p.author_name }}</router-link>
             <template v-if="auth.user?.id !== p.author_id">
               <button
                 type="button" class="follow-mini" :class="{ on: !!followingSet[p.author_id] }"
-                :disabled="!!followBusy[p.author_id]" @click="toggleFollow(p.author_id)"
+                :disabled="!!followBusy[p.author_id]" @click.stop="toggleFollow(p.author_id)"
               >{{ followingSet[p.author_id] ? '已关注' : '+ 关注' }}</button>
-              <button type="button" class="msg-mini" @click="openChat(p.author_id)">💬 私信</button>
+              <button type="button" class="msg-mini" @click.stop="openChat(p.author_id)">💬 私信</button>
             </template>
             <span class="muted">{{ fmtTime(p.created_at) }}</span>
             <span class="post-acts">
-              <button class="act-btn" @click="toggle(p)">💬 {{ p.comments }}</button>
-              <button class="act-btn" :class="{ liked: !!likedSet[p.id] }" @click="doLike(p)">{{ likedSet[p.id] ? '❤️' : '🤍' }} {{ p.likes }}</button>
+              <span class="act-btn static" title="查看详情与评论">💬 {{ p.comments }}</span>
+              <span class="act-btn static" title="点赞数">🤍 {{ p.likes }}</span>
             </span>
-          </div>
-          <!-- 评论区 -->
-          <div v-if="openId === p.id" class="comments">
-            <div class="c-sort">🔥 按热度排序 · 新评论与高赞评论靠前，久无互动的评论会逐渐下沉</div>
-            <div v-for="(c, ci) in p._comments" :key="c.id" class="comment" :class="{ 'c-hot': ci === 0 && c.likes > 0 }">
-              <span class="avatar">{{ c.author_name.slice(0, 1) }}</span>
-              <div class="c-main">
-                <div class="c-name">
-                  <router-link :to="'/users/' + c.author_id" class="prof-author c-author">{{ c.author_name }}</router-link>
-                  <span v-if="auth.user && auth.user.id === c.author_id" class="c-mine">我</span>
-                  <span v-if="ci === 0 && c.likes > 0" class="c-hot-tag">🔥 热门</span>
-                  <span v-else-if="isFresh(c)" class="c-new-tag">新</span>
-                  <span class="muted">· {{ fmtTime(c.created_at) }}</span>
-                </div>
-                <p class="c-text">{{ c.content }}</p>
-                <div class="c-acts">
-                  <button type="button" class="c-like" :class="{ liked: !!cLiked[c.id] }" @click="likeComment(p, c)">
-                    {{ cLiked[c.id] ? '❤️' : '🤍' }} {{ c.likes || 0 }}
-                  </button>
-                  <button v-if="auth.user && auth.user.id === c.author_id" type="button" class="c-del-text" @click="askDel(p, c)">删除</button>
-                </div>
-              </div>
-            </div>
-            <div v-if="!(p._comments && p._comments.length)" class="muted small">还没有评论，来说点什么吧～</div>
-            <div v-if="auth.isLoggedIn && auth.verified" class="comment-form">
-              <input v-model="cTexts[p.id]" placeholder="友善评论，给毛孩一点温暖…" @keyup.enter="doComment(p)" />
-              <button class="btn sm" @click="doComment(p)">评论</button>
-            </div>
-            <div v-else class="muted small">
-              <template v-if="auth.isLoggedIn">完成实名认证后可评论　<router-link to="/verify">去实名 →</router-link></template>
-              <template v-else>登录并完成实名认证后可评论　<router-link to="/login">去登录 →</router-link></template>
-            </div>
           </div>
         </div>
       </div>
@@ -121,13 +89,13 @@
     </div>
 
     <!-- 悬浮发布按钮 -->
-    <button class="float-btn" @click="openPublish">📷 发布动态</button>
+    <button class="float-btn" @click="openPublish">发布动态</button>
 
     <!-- 发布弹窗：左表单 + 右实时预览 -->
     <div v-if="showPublish" class="modal-mask" @click.self="showPublish = false">
       <div class="modal pub-modal">
         <div class="pm-head">
-          <div class="pm-logo">📷</div>
+          <div class="pm-logo">✎</div>
           <div class="pm-titles">
             <h3>发布动态</h3>
             <p>带上 #标签 自动分类；无标签时按图片 AI 识别分类</p>
@@ -191,23 +159,6 @@
       </div>
     </div>
 
-    <!-- 删除评论确认弹窗（页面居中） -->
-    <div v-if="delTarget" class="modal-mask" @click.self="delTarget = null">
-      <div class="modal confirm-modal">
-        <div class="confirm-ico">🗑️</div>
-        <h3>是否要删除该条评论</h3>
-        <p class="m-sub" style="margin:6px 0 0;color:var(--muted);font-size:13px">删除后不可恢复，请确认后再操作。</p>
-        <div class="m-foot">
-          <button type="button" class="btn ghost" @click="delTarget = null">取消</button>
-          <button type="button" class="btn" :disabled="deleting" @click="confirmDel">{{ deleting ? '删除中…' : '确认' }}</button>
-        </div>
-      </div>
-    </div>
-
-    <!-- 大图查看 -->
-    <div v-if="viewer" class="img-viewer" @click="viewer = ''">
-      <img :src="viewer" />
-    </div>
   </div>
 </template>
 
@@ -248,16 +199,9 @@ const total = ref(0)
 const page = ref(1)
 const pageSize = 10
 const hoverCat = ref(null)
-const openId = ref(null)
-const cTexts = ref({})
-const likedSet = ref({})
-const cLiked = ref({})
-const delTarget = ref(null)
-const deleting = ref(false)
 const showPublish = ref(false)
 const uploading = ref(false)
 const drag = ref(false)
-const viewer = ref('')
 const fileRef = ref(null)
 const form = ref({ title: '', content: '', tags: '', image: '', imgName: '' })
 const followingSet = ref({})
@@ -287,7 +231,6 @@ const bannerImg = computed(() => {
   return catCover(catInfo(activeCat.value))
 })
 
-function openViewer(url) { if (url) viewer.value = url }
 function fmtTime(s) {
   if (!s) return ''
   const d = new Date(String(s).replace(' ', 'T'))
@@ -325,64 +268,7 @@ function onPage(p) {
   window.scrollTo({ top: 0, behavior: 'smooth' })
   loadPosts()
 }
-async function toggle(p) {
-  if (openId.value === p.id) { openId.value = null; return }
-  openId.value = p.id
-  if (!p._comments) {
-    p._comments = [] // 先给空数组，避免渲染时读 undefined.length 崩溃
-    try {
-      const d = (await Community.post(p.id)).data
-      if (openId.value === p.id) p._comments = d.comments
-    } catch { p._comments = p._comments || [] }
-  }
-}
-async function doLike(p) {
-  if (!auth.isLoggedIn) { router.push('/login'); return }
-  try {
-    const d = (await Community.like(p.id)).data
-    p.likes = d.likes
-    likedSet.value[p.id] = true
-  } catch (e) { /* 错误提示由请求封装统一处理 */ }
-}
-function isFresh(c) {
-  const t = new Date(String(c.created_at).replace(' ', 'T')).getTime()
-  return !isNaN(t) && (Date.now() - t) < 30 * 60 * 1000
-}
-async function likeComment(p, c) {
-  if (!auth.isLoggedIn) { router.push('/login'); return }
-  try {
-    const d = (await Community.likeComment(p.id, c.id)).data
-    cLiked.value[c.id] = d.liked
-    // 点赞会改变热度，重新取一次以按新分数排序
-    const fresh = (await Community.post(p.id)).data
-    p._comments = fresh.comments
-    p.comments = fresh.comments.length
-  } catch { /* 统一提示 */ }
-}
-function askDel(p, c) { delTarget.value = { p, c } }
-async function confirmDel() {
-  const { p, c } = delTarget.value || {}
-  if (!p || !c) return
-  deleting.value = true
-  try {
-    const d = (await Community.delComment(p.id, c.id)).data
-    p._comments = d.comments
-    p.comments = d.comments.length
-    delTarget.value = null
-    toast('评论已删除', 'ok')
-  } catch { /* 统一提示 */ }
-  deleting.value = false
-}
-async function doComment(p) {
-  const text = (cTexts.value[p.id] || '').trim()
-  if (!text) return
-  try {
-    const d = (await Community.comment(p.id, { content: text })).data
-    cTexts.value[p.id] = ''
-    p._comments = d.comments
-    p.comments = d.comments.length
-  } catch { /* 统一提示 */ }
-}
+function openPost(id) { router.push('/community/' + id) }
 
 function openPublish() {
   if (!auth.isLoggedIn) { router.push('/login'); return }

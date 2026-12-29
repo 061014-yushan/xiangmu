@@ -2,14 +2,19 @@
   <div v-if="d">
     <!-- 用户信息卡 -->
     <div class="card prof-head">
-      <span class="prof-avatar">{{ (d.user.name || 'U').slice(0, 1) }}</span>
+      <span class="prof-avatar">
+        <img v-if="d.user.avatar" :src="assetUrl(d.user.avatar)" :alt="d.user.name" />
+        <template v-else>{{ (d.user.name || 'U').slice(0, 1) }}</template>
+      </span>
       <div class="prof-info">
         <div class="prof-name">
           <h2>{{ d.user.name }}</h2>
           <span class="chip">{{ ROLE[d.user.role] || d.user.role }}</span>
           <span v-if="d.user.verified" class="badge-verified">✓ 已实名</span>
           <span v-if="d.user.org_verified" class="badge-org" :title="d.user.org_name">🏥 {{ d.user.org_name || '认证机构' }}</span>
+          <button v-if="isMe" type="button" class="btn sm ghost prof-edit-btn" @click="openEdit">编辑资料</button>
         </div>
+        <p v-if="d.user.bio" class="prof-bio">{{ d.user.bio }}</p>
         <p class="muted small">{{ isMe ? '这是你的个人主页，这里可以看到你发布的全部动态' : 'TA 在毛孩之家发布的动态' }} · {{ fmtDate(d.user.created_at) }} 加入</p>
         <div v-if="!isMe" class="prof-actions">
           <button type="button" class="btn sm" :class="{ ghost: follow.is_following }" :disabled="followBusy"
@@ -160,6 +165,45 @@
       </div>
     </div>
 
+    <!-- 编辑主页资料弹窗 -->
+    <div v-if="showEdit" class="modal-mask" @click.self="showEdit = false">
+      <div class="modal" style="max-width:480px">
+        <div class="pm-head">
+          <div class="pm-logo">✎</div>
+          <div class="pm-titles"><h3>编辑主页资料</h3><p>头像、昵称与个性签名会展示给所有用户</p></div>
+          <button type="button" class="pm-x" @click="showEdit = false">✕</button>
+        </div>
+        <form @submit.prevent="submitProfile" style="padding-top:14px">
+          <label>头像</label>
+          <div class="edit-avatar-row">
+            <span class="prof-avatar edit-avatar-preview">
+              <img v-if="ef.avatar" :src="assetUrl(ef.avatar)" alt="头像预览" />
+              <template v-else>{{ (ef.name || 'U').slice(0, 1) }}</template>
+            </span>
+            <div class="edit-avatar-acts">
+              <label class="btn sm ghost upload-label">
+                {{ avatarBusy ? '上传中…' : '选择图片 / 拍照' }}
+                <input type="file" accept="image/*" hidden :disabled="avatarBusy" @change="pickAvatar" />
+              </label>
+              <button v-if="ef.avatar" type="button" class="btn sm ghost" @click="ef.avatar = ''">恢复默认头像</button>
+              <p class="muted small" style="margin:5px 0 0">支持 JPG / PNG，建议方形，不超过 5MB</p>
+            </div>
+          </div>
+          <label>昵称 *</label>
+          <input v-model.trim="ef.name" maxlength="20" placeholder="其他用户看到的名字" required />
+          <label>个性签名</label>
+          <textarea v-model.trim="ef.bio" maxlength="120" rows="3"
+                    placeholder="写一句介绍自己，或关于毛孩的话…"></textarea>
+          <div class="muted small" style="text-align:right">{{ (ef.bio || '').length }}/120</div>
+          <p class="muted small">登录账号（{{ auth.user?.username }}）保持不变，仍用原账号密码登录。</p>
+          <div class="m-foot">
+            <button type="button" class="btn ghost" @click="showEdit = false">取消</button>
+            <button class="btn" type="submit" :disabled="editBusy || avatarBusy">{{ editBusy ? '保存中…' : '保存资料' }}</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
     <!-- 企业认证申请弹窗 -->
     <div v-if="showCert" class="modal-mask" @click.self="showCert = false">
       <div class="modal" style="max-width:560px">
@@ -235,7 +279,7 @@
 import { ref, computed, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
-import { Profiles, OrgCert, Social } from '@/api'
+import { Profiles, OrgCert, Social, Users, Upload } from '@/api'
 import { ROLE } from '@/utils/labels'
 import EmptyState from '@/components/EmptyState.vue'
 import HealthCard from '@/components/HealthCard.vue'
@@ -251,6 +295,48 @@ const d = ref(null)
 const tab = ref('posts')
 const opened = ref(null)
 const viewer = ref('')
+
+// 编辑主页资料（仅本人）
+const showEdit = ref(false)
+const editBusy = ref(false)
+const avatarBusy = ref(false)
+const ef = ref({ name: '', bio: '', avatar: '' })
+function openEdit() {
+  const u = d.value?.user || auth.user || {}
+  ef.value = { name: u.name || '', bio: u.bio || '', avatar: u.avatar || auth.user?.avatar || '' }
+  showEdit.value = true
+}
+async function pickAvatar(e) {
+  const file = e.target.files?.[0]
+  e.target.value = ''
+  if (!file) return
+  if (!/^image\//.test(file.type)) return toast('请选择图片文件')
+  if (file.size > 5 * 1024 * 1024) return toast('图片不能超过 5MB')
+  avatarBusy.value = true
+  try {
+    const up = (await Upload.upload(file)).data
+    ef.value.avatar = up.path || up.url || ''
+    toast('头像已上传，点「保存资料」生效', 'ok')
+  } catch { /* 统一提示 */ }
+  avatarBusy.value = false
+}
+async function submitProfile() {
+  const name = (ef.value.name || '').trim()
+  if (!name) return toast('请填写昵称')
+  editBusy.value = true
+  try {
+    const updated = (await Users.updateMe({
+      name,
+      bio: (ef.value.bio || '').trim(),
+      avatar: ef.value.avatar || null
+    })).data
+    auth.applyUser(updated)
+    if (d.value) Object.assign(d.value.user, updated)
+    showEdit.value = false
+    toast('主页资料已更新', 'ok')
+  } catch { /* 统一提示 */ }
+  editBusy.value = false
+}
 
 // 企业 / 机构认证（仅本人）
 const cert = ref(null)

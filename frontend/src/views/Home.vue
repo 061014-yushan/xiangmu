@@ -7,25 +7,28 @@
     </div>
 
     <div class="hero">
-      <span class="hero-ico">🐾</span>
-      <div>
-        <h2>毛孩之家 · 宠物救助与领养平台</h2>
-        <p>路边的流浪猫狗、需要转让的家养宠物、缺钙的守宫和卡皮巴拉……拍下来、发出来——志愿者和救助机构会去帮它们，好心人会把它们带回家。</p>
+      <div class="hero-copy">
+        <span class="hero-kicker">宠物救助与领养</span>
+        <h2>让每一只毛孩，都被看见</h2>
+        <p>发现需要帮助的毛孩，可以拍照登记或发到社区；志愿者与救助机构会跟进，也欢迎给待领养的它们一个家。</p>
+        <div class="hero-cta">
+          <router-link to="/rescues/new" class="btn">登记救助</router-link>
+          <router-link to="/community" class="btn ghost">进入社区</router-link>
+        </div>
       </div>
-      <div class="hero-cta">
-        <router-link to="/community" class="btn ghost">🐱 进入社区</router-link>
-        <router-link to="/rescues/new" class="btn">📣 登记救助</router-link>
+      <div class="hero-visual">
+        <img v-for="(src, i) in heroPhotos" :key="i" :src="src" alt="等待被守护的毛孩" />
       </div>
     </div>
 
-    <!-- 守护驿站：三大专题毛孩档案 + 救助日记（救助中心动态 / 领养人分享） -->
+    <!-- 守护驿站：三大专题毛孩档案 + 救助日记 -->
     <section class="topic-strip">
       <div class="topic-strip-head">
         <div>
-          <h3>🧭 守护驿站</h3>
-          <p>三大专题毛孩档案 + 救助日记 · 未救助 / 已救助 / 已领养一目了然</p>
+          <h3>守护驿站</h3>
+          <p>按专题查看毛孩档案与救助日记</p>
         </div>
-        <router-link to="/topics" class="btn ghost sm">进入守护驿站 →</router-link>
+        <router-link to="/topics" class="btn ghost sm">查看全部 →</router-link>
       </div>
       <div class="topic-strip-grid">
         <router-link v-for="t in TOPIC_LIST" :key="t.key" :to="'/topics?topic=' + t.key"
@@ -44,13 +47,12 @@
       </div>
     </section>
 
-    <!-- 守护课堂：宠物急救 / 护理视频搜索（哔哩哔哩公开内容） -->
+    <!-- 守护课堂：宠物急救 / 护理视频搜索 -->
     <section class="clinic-strip">
       <div class="clinic-strip-main">
-        <span class="clinic-strip-ico">🩺</span>
         <div>
           <h3>守护课堂</h3>
-          <p>毛孩受伤、感冒、误食不知道怎么办？搜一搜宠物急救与护理视频，先稳住情况，再等救助。</p>
+          <p>搜索宠物急救与护理视频，先做应急处理，再联系救助。</p>
         </div>
       </div>
       <div class="clinic-strip-side">
@@ -64,14 +66,14 @@
       </div>
     </section>
 
-    <!-- 爱心活动：推文式链接卡片，点进去看活动详情 -->
+    <!-- 爱心活动 -->
     <section class="act-section">
       <div class="act-section-head">
         <div>
-          <h3>💛 爱心活动</h3>
-          <p>志愿招募、暖窝计划、领养日……找一件能搭把手的小事</p>
+          <h3>爱心活动</h3>
+          <p>志愿招募、暖窝计划、领养日</p>
         </div>
-        <router-link to="/activities" class="btn ghost sm">查看全部活动 →</router-link>
+        <router-link to="/activities" class="btn ghost sm">查看全部 →</router-link>
       </div>
       <div v-if="activities.length" class="act-grid act-grid-home">
         <ActivityCard v-for="a in activities" :key="a.id" :item="a" />
@@ -81,7 +83,7 @@
 
     <!-- 领养窗口：按流浪领养 / 转让领养分类 -->
     <div class="section-head">
-      <h3>🏡 领养窗口</h3>
+      <h3>领养窗口</h3>
       <span class="muted small">流浪领养在线申请 · 转让领养直接联系原主人</span>
     </div>
     <div class="adopt-bar card">
@@ -93,7 +95,6 @@
           <i>{{ summary.adoption[a.key] || 0 }}</i>
         </button>
       </div>
-      <p class="adopt-tip">{{ adoptTip }}</p>
     </div>
 
     <div class="toolbar">
@@ -122,7 +123,7 @@
   </div>
 </template>
 <script setup>
-import { reactive, ref, computed, watch, onMounted } from 'vue'
+import { reactive, ref, watch, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { Animals, Activities } from '@/api'
 import AnimalCard from '@/components/AnimalCard.vue'
@@ -130,11 +131,12 @@ import ActivityCard from '@/components/ActivityCard.vue'
 import Pagination from '@/components/Pagination.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import TopicBackdrop from '@/components/TopicBackdrop.vue'
-import { TOPIC_LIST, ADOPTION_LIST, ADOPTION_TYPES, topicImages } from '@/utils/topics'
+import { TOPIC_LIST, ADOPTION_LIST, topicImages } from '@/utils/topics'
 import { toast } from '@/utils/toast'
 import { useAuthStore } from '@/stores/auth'
 const auth = useAuthStore()
 const router = useRouter()
+const heroPhotos = TOPIC_LIST.map(t => topicImages(t)[0]).filter(Boolean)
 const clinicKw = ref('')
 const CLINIC_TAGS = [
   { label: '猫呕吐', kw: '猫咪 呕吐 怎么办' },
@@ -153,10 +155,6 @@ const q = reactive({ keyword: '', topic: '', adoption_type: '', type: '', status
 const list = ref([]), total = ref(0), loading = ref(true)
 const activities = ref([])
 const summary = ref({ topics: { stray: 0, home: 0, exotic: 0 }, adoption: { stray: 0, transfer: 0 } })
-const adoptTip = computed(() => {
-  if (q.adoption_type) return ADOPTION_TYPES[q.adoption_type].desc
-  return '「流浪领养」可在线提交领养申请；「转让领养」由原主人直接对接，卡片与详情页会展示联系方式。'
-})
 async function loadActivities() {
   try { activities.value = (await Activities.list({ status: 'ongoing', pageSize: 3 })).data.list }
   catch { /* 静默 */ }

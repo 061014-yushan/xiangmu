@@ -3,10 +3,38 @@ const db = require('../db')
 const { authRequired, authOptional, roleRequired } = require('../auth')
 const { relationOf, followCounts } = require('../social')
 
+// 本人编辑主页资料：昵称 / 个性签名 / 头像
+router.patch('/me/profile', authRequired, (req, res) => {
+  const b = req.body || {}
+  const sets = [], params = []
+  if (b.name !== undefined) {
+    const name = String(b.name ?? '').trim()
+    if (!name || name.length > 20) return res.status(422).json({ code: 422, message: '昵称需为 1~20 个字' })
+    sets.push('name=?'); params.push(name)
+  }
+  if (b.bio !== undefined) {
+    const bio = String(b.bio ?? '').trim()
+    if (bio.length > 120) return res.status(422).json({ code: 422, message: '个性签名最多 120 个字' })
+    sets.push('bio=?'); params.push(bio || null)
+  }
+  if (b.avatar !== undefined) {
+    if (b.avatar === null || b.avatar === '') { sets.push('avatar=?'); params.push(null) }
+    else {
+      const m = String(b.avatar).match(/\/uploads\/([A-Za-z0-9._-]+)$/)
+      if (!m) return res.status(422).json({ code: 422, message: '头像必须是本站上传的图片' })
+      sets.push('avatar=?'); params.push('/uploads/' + m[1])
+    }
+  }
+  if (sets.length) db.prepare(`UPDATE users SET ${sets.join(',')} WHERE id=?`).run(...params, req.user.id)
+  const u = db.prepare('SELECT id,username,name,avatar,bio,role,verified,org_verified,org_name FROM users WHERE id=?').get(req.user.id)
+  u.verified = !!u.verified; u.org_verified = !!u.org_verified
+  res.json({ code: 0, message: 'ok', data: u })
+})
+
 // 个人主页（公开）：展示该用户发布的社区动态 + 毛孩日记，不暴露手机号/身份证
 // 带登录 token 时额外返回「我是否关注了 TA / TA 是否关注了我 / 还能发几条私信」
 router.get('/:id/profile', authOptional, (req, res) => {
-  const u = db.prepare('SELECT id,name,role,verified,org_verified,org_name,created_at FROM users WHERE id=?').get(req.params.id)
+  const u = db.prepare('SELECT id,name,avatar,bio,role,verified,org_verified,org_name,created_at FROM users WHERE id=?').get(req.params.id)
   if (!u) return res.status(404).json({ code: 404, message: '用户不存在' })
   u.verified = !!u.verified
   u.org_verified = !!u.org_verified

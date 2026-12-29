@@ -27,7 +27,10 @@
         <div class="userbox">
           <template v-if="auth.isLoggedIn">
             <router-link :to="'/users/' + auth.user?.id" class="userbox-me" title="我的主页">
-              <span class="avatar">{{ (auth.user?.name || 'U').slice(0, 1) }}</span>
+              <span class="avatar">
+                <img v-if="auth.user?.avatar" :src="assetUrl(auth.user.avatar)" :alt="auth.user.name" />
+                <template v-else>{{ (auth.user?.name || 'U').slice(0, 1) }}</template>
+              </span>
               <span class="uname">{{ auth.user?.name }}</span>
             </router-link>
             <span v-if="auth.user?.verified" class="badge-verified">✓ 已实名</span>
@@ -42,17 +45,25 @@
         </div>
       </div>
     </header>
-    <main class="main"><router-view /></main>
-    <footer class="footer">毛孩之家 · 宠物救助与领养平台 · 守护专题：街角守望 / 宠爱接力 / 异宠守护<br/>让每一次救助都被记录，让每一只毛孩都有家</footer>
+    <main class="main">
+      <!-- 除首页外，每个页面都有统一返回键（返回上一页；无历史时回首页） -->
+      <div v-if="route.path !== '/'" class="back-bar">
+        <button type="button" class="back-btn" @click="goBack">← 返回</button>
+        <span class="back-title">{{ pageTitle }}</span>
+      </div>
+      <router-view />
+    </main>
+    <footer class="footer">毛孩之家 · 宠物救助与领养平台</footer>
     <TabBar />
   </div>
 </template>
 <script setup>
-import { onMounted, onBeforeUnmount, watch } from 'vue'
+import { computed, onMounted, onBeforeUnmount, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import TabBar from '@/components/TabBar.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useMessageStore } from '@/stores/messages'
+import { assetUrl } from '@/utils/assets'
 const auth = useAuthStore()
 const msg = useMessageStore()
 const route = useRoute()
@@ -74,4 +85,21 @@ function navOn(p) {
   return path === p || path.startsWith(p + '/')
 }
 function logout() { auth.logout(); router.push('/') }
+
+// 统一返回：有上一页记录就返回上一页，直接打开深链时回首页
+function goBack() {
+  const back = window.history.state?.back
+  if (back && String(back).startsWith(import.meta.env.BASE_URL || '/')) router.back()
+  else router.push('/')
+}
+const PAGE_TITLES = {
+  detail: '毛孩档案', community: '宠物社区', 'post-detail': '帖子详情',
+  messages: '消息', topics: '守护驿站', videos: '守护课堂',
+  activities: '爱心活动', 'activity-detail': '活动详情', 'user-profile': '个人主页',
+  verify: '实名认证', 'my-applications': '我的申请', 'my-rescues': '我的救助',
+  'rescue-new': '救助登记', 'admin-animals': '动物档案管理', 'admin-adoptions': '领养审核',
+  'admin-followups': '回访管理', 'admin-dashboard': '统计看板',
+  'admin-users': '用户管理', 'admin-org-certs': '机构认证审核'
+}
+const pageTitle = computed(() => PAGE_TITLES[route.name] || '毛孩之家')
 </script>

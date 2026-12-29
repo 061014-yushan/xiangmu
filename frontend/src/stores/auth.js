@@ -20,6 +20,7 @@ export const useAuthStore = defineStore('auth', {
     async login(username, password) { const d = (await api.post('/api/auth/login', { username, password })).data; return this._save(d) },
     async register(payload) { const d = (await api.post('/api/auth/register', payload)).data; return this._save(d) },
     async me() { const d = (await api.get('/api/auth/me')).data; this.user = d; localStorage.setItem('user', JSON.stringify(d)); return d },
+    applyUser(u) { this.user = { ...(this.user || {}), ...u }; localStorage.setItem('user', JSON.stringify(this.user)); return this.user },
     logout() { this.token = ''; this.user = null; localStorage.removeItem('token'); localStorage.removeItem('user') }
   }
 })

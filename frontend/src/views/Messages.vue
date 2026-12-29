@@ -27,7 +27,10 @@
             class="conv-item" :class="{ active: activeId === c.user.id }"
             @click="openChat(c.user.id)"
           >
-            <span class="avatar conv-avatar">{{ (c.user.name || 'U').slice(0, 1) }}</span>
+            <span class="avatar conv-avatar">
+              <img v-if="c.user.avatar" :src="assetUrl(c.user.avatar)" :alt="c.user.name" />
+              <template v-else>{{ (c.user.name || 'U').slice(0, 1) }}</template>
+            </span>
             <span class="conv-main">
               <span class="conv-top">
                 <b class="conv-name">{{ c.user.name }}</b>
@@ -50,7 +53,10 @@
         <template v-if="chatUser">
           <header class="chat-head">
             <button type="button" class="chat-back" title="返回会话列表" @click="backToList">←</button>
-            <span class="avatar chat-avatar">{{ (chatUser.name || 'U').slice(0, 1) }}</span>
+            <span class="avatar chat-avatar">
+              <img v-if="chatUser.avatar" :src="assetUrl(chatUser.avatar)" :alt="chatUser.name" />
+              <template v-else>{{ (chatUser.name || 'U').slice(0, 1) }}</template>
+            </span>
             <div class="chat-who">
               <div class="chat-name">
                 <router-link :to="'/users/' + chatUser.id" class="prof-author">{{ chatUser.name }}</router-link>
@@ -88,7 +94,10 @@
             <template v-for="(m, i) in messages" :key="m.id">
               <div v-if="showTimeDivider(i)" class="chat-time-divider"><span>{{ fmtChatTime(m.created_at) }}</span></div>
               <div class="bubble-row" :class="{ mine: m.sender_id === myId }">
-                <span v-if="m.sender_id !== myId" class="avatar bubble-avatar">{{ (chatUser.name || 'U').slice(0, 1) }}</span>
+                <span v-if="m.sender_id !== myId" class="avatar bubble-avatar">
+                  <img v-if="chatUser.avatar" :src="assetUrl(chatUser.avatar)" :alt="chatUser.name" />
+                  <template v-else>{{ (chatUser.name || 'U').slice(0, 1) }}</template>
+                </span>
                 <div class="bubble" :class="{ mine: m.sender_id === myId }">
                   <div class="bubble-text">{{ m.content }}</div>
                   <div v-if="m.sender_id === myId && i === lastMineIndex" class="bubble-read">{{ m.is_read ? '已读' : '未读' }}</div>
@@ -132,6 +141,7 @@ import { Messages, Social } from '@/api'
 import { ROLE } from '@/utils/labels'
 import { fmtRelative, fmtChatTime, parseTime } from '@/utils/time'
 import { toast } from '@/utils/toast'
+import { assetUrl } from '@/utils/assets'
 
 const auth = useAuthStore()
 const msgStore = useMessageStore()
@@ -175,7 +185,7 @@ const rule = computed(() => {
 const relText = computed(() => {
   const r = relation.value
   if (r.mutual) return '已互相关注（双向）· 不限条数'
-  if (r.is_following) return '你已关注 TA（单向）· 对方回复后可继续发送'
+  if (r.is_following) return '你已关注 TA（单向）'
   if (r.follows_me) return 'TA 关注了你（单向）· 回关后不限条数'
   return '你们还没有互相关注'
 })

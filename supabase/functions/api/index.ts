@@ -112,7 +112,7 @@ function lenientImage(v: unknown): string | null {
   if (!s) return null
   return ownUploadPath(s) ?? s
 }
-const IMG_STRING_KEYS = new Set(['cover_image', 'image_path', 'animal_cover', 'cover'])
+const IMG_STRING_KEYS = new Set(['cover_image', 'image_path', 'animal_cover', 'cover', 'avatar'])
 // 输出前递归把图片字段统一转为可公网访问的绝对地址
 function absUrlDeep(v: any): any {
   if (Array.isArray(v)) return v.map(absUrlDeep)
@@ -212,7 +212,7 @@ async function getPublicUsersByIds(ids: Array<number | null | undefined>): Promi
   const uniq = [...new Set(ids.filter((x): x is number => x !== null && x !== undefined && !Number.isNaN(Number(x))).map(Number))]
   if (!uniq.length) return new Map()
   const rows = await dbSelect('users', {
-    select: 'id,name,role,verified,org_verified,org_name,created_at,disabled', id: inList(uniq)
+    select: 'id,name,avatar,bio,role,verified,org_verified,org_name,created_at,disabled', id: inList(uniq)
   })
   const list = rows.map((r) => ({ ...r, verified: !!r.verified, org_verified: !!r.org_verified }))
   return new Map(list.map((r) => [Number(r.id), r]))
@@ -414,7 +414,8 @@ async function handleLogin(ctx: Ctx) {
   if (u.disabled) throw new HttpError(403, '账号已被禁用')
   const pub = {
     id: u.id, username: u.username, name: u.name, role: u.role,
-    verified: !!u.verified, org_verified: !!u.org_verified, org_name: u.org_name || null
+    verified: !!u.verified, org_verified: !!u.org_verified, org_name: u.org_name || null,
+    avatar: u.avatar || null, bio: u.bio || null
   }
   const token = await signToken({ id: Number(u.id), username: u.username, role: u.role })
   return ok({ token, user: pub })
@@ -423,7 +424,7 @@ async function handleLogin(ctx: Ctx) {
 async function handleMe(ctx: Ctx) {
   const u = await requireAuth(ctx.req)
   const rows = await dbSelect('users', {
-    select: 'id,username,name,role,phone,verified,verified_at,org_verified,org_name', id: `eq.${u.id}`, limit: 1
+    select: 'id,username,name,avatar,bio,role,phone,verified,verified_at,org_verified,org_name', id: `eq.${u.id}`, limit: 1
   })
   if (!rows[0]) throw new HttpError(401, '用户不存在')
   const row = rows[0]
@@ -1144,7 +1145,7 @@ async function handleUserProfile(ctx: Ctx) {
   const id = parseInt(ctx.params.id)
   const me = await optionalAuth(ctx.req)
   const uRow = (await dbSelect('users', {
-    select: 'id,name,role,verified,org_verified,org_name,created_at', id: `eq.${id}`, limit: 1
+    select: 'id,name,avatar,bio,role,verified,org_verified,org_name,created_at', id: `eq.${id}`, limit: 1
   }))[0]
   if (!uRow) throw new HttpError(404, '用户不存在')
   uRow.verified = !!uRow.verified
@@ -1196,7 +1197,7 @@ async function handleUserList(ctx: Ctx) {
   }
   const total = await dbCount('users', where)
   const list = await dbSelect('users', {
-    ...where, select: 'id,username,name,role,phone,disabled,created_at', order: 'id.desc', limit: ps, offset: (p - 1) * ps
+    ...where, select: 'id,username,name,avatar,bio,role,phone,disabled,created_at', order: 'id.desc', limit: ps, offset: (p - 1) * ps
   })
   return ok({ list, total, page: p, pageSize: ps })
 }
@@ -1214,6 +1215,40 @@ async function handleUserUpdate(ctx: Ctx) {
   if (b.disabled !== undefined && b.disabled !== null) patch.disabled = b.disabled ? 1 : 0
   if (Object.keys(patch).length) await dbUpdate('users', { id: `eq.${id}` }, patch, 'id')
   return ok()
+}
+
+// 本人编辑主页资料：昵称 / 个性签名 / 头像（登录名 username 不作为展示名修改，避免破坏登录凭据）
+async function handleMyProfileUpdate(ctx: Ctx) {
+  const u = await requireAuth(ctx.req)
+  const b = (await ctx.body()) || {}
+  const patch: Record<string, unknown> = {}
+  if (b.name !== undefined) {
+    const name = String(b.name ?? '').trim()
+    if (!name) throw new HttpError(422, '昵称不能为空')
+    if (name.length > 20) throw new HttpError(422, '昵称最多 20 个字')
+    patch.name = name
+  }
+  if (b.bio !== undefined) {
+    const bio = String(b.bio ?? '').trim()
+    if (bio.length > 120) throw new HttpError(422, '个性签名最多 120 个字')
+    patch.bio = bio || null
+  }
+  if (b.avatar !== undefined) {
+    if (b.avatar === null || b.avatar === '') patch.avatar = null
+    else {
+      const p = ownUploadPath(b.avatar)
+      if (!p) throw new HttpError(422, '头像必须是本站上传的图片')
+      patch.avatar = p
+    }
+  }
+  if (Object.keys(patch).length) await dbUpdate('users', { id: `eq.${u.id}` }, patch, 'id')
+  const row = (await dbSelect('users', {
+    select: 'id,username,name,avatar,bio,role,verified,org_verified,org_name', id: `eq.${u.id}`, limit: 1
+  }))[0]
+  if (!row) throw new HttpError(401, '用户不存在')
+  row.verified = !!row.verified
+  row.org_verified = !!row.org_verified
+  return ok(row)
 }
 
 // ---------------------------------- 关注 / 私信 ----------------------------------
@@ -1797,6 +1832,7 @@ const ROUTES: Array<{ method: string; re: RegExp; handler: Handler }> = [
   { method: 'GET', re: /^\/users\/(?<id>\d+)\/followers$/, handler: (ctx) => handleUserFollowList(ctx, 'followers') },
   { method: 'GET', re: /^\/users\/(?<id>\d+)\/following$/, handler: (ctx) => handleUserFollowList(ctx, 'following') },
   { method: 'GET', re: /^\/users$/, handler: handleUserList },
+  { method: 'PATCH', re: /^\/users\/me\/profile$/, handler: handleMyProfileUpdate },
   { method: 'PATCH', re: /^\/users\/(?<id>\d+)$/, handler: handleUserUpdate },
 
   { method: 'GET', re: /^\/messages\/unread$/, handler: handleMessagesUnread },

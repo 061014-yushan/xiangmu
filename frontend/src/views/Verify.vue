@@ -27,7 +27,6 @@
         · 认证信息仅用于身份核验，不会在社区展示<br />
         · 每账号仅可认证一次，请确保信息真实准确
       </p>
-      <p class="switch"><router-link to="/community">← 返回社区</router-link></p>
     </div>
   </div>
 </template>

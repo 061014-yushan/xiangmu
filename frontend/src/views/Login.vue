@@ -9,7 +9,7 @@
       <label>密码</label><PasswordField v-model="f.password" autocomplete="current-password" placeholder="请输入密码" />
       <button class="btn" type="submit" :disabled="loading">{{ loading ? '登录中...' : '登 录' }}</button>
     </form>
-    <p class="switch">还没有账号？<router-link to="/register">去注册</router-link></p>
+    <p class="switch">还没有账号？<router-link to="/register">去注册</router-link> · <router-link to="/">← 返回首页</router-link></p>
     <div class="hint">测试账号：admin / Admin@123<br/>volunteer / Volunteer@123<br/>resident / Resident@123</div>
   </div></div>
 </template>

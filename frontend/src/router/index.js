@@ -11,6 +11,7 @@ const routes = [
       { path: '', name: 'home', component: () => import('@/views/Home.vue'), meta: { public: true } },
       { path: 'animals/:id', name: 'detail', component: () => import('@/views/AnimalDetail.vue'), meta: { public: true } },
       { path: 'community', name: 'community', component: () => import('@/views/Community.vue'), meta: { public: true } },
+      { path: 'community/:id', name: 'post-detail', component: () => import('@/views/PostDetail.vue'), meta: { public: true } },
       { path: 'messages', name: 'messages', component: () => import('@/views/Messages.vue'), meta: { roles: ['user', 'volunteer', 'admin'] } },
       { path: 'topics', name: 'topics', component: () => import('@/views/Topics.vue'), meta: { public: true } },
       // 毛孩日记已并入「守护驿站 · 救助日记」，旧链接重定向兼容

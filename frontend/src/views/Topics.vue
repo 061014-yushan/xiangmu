@@ -1,17 +1,16 @@
 <template>
   <div class="topics-page">
     <div class="topics-hero">
-      <div class="topics-hero-ico">🧭</div>
       <div>
         <h2>守护驿站</h2>
-        <p>街角守望 · 宠爱接力 · 异宠守护三大专题。这里既有等待帮助的毛孩档案，也记录救助中心动态与领养人分享——未救助、已救助、已领养一目了然。</p>
+        <p>按专题查看毛孩档案，或浏览救助日记。</p>
       </div>
     </div>
 
     <!-- 数据总览：未救助 / 已救助（救助中 · 待领养 · 已领养） -->
     <div class="guard-overview">
       <div class="guard-overview-head">
-        <b>🐾 毛孩数据</b>
+        <b>毛孩数据</b>
         <span class="muted small">
           已救助 <b class="gx">{{ rescuedCount }}</b> 只（救助中 + 待领养 + 已领养）· 未救助 <b class="gx warn">{{ statusCounts.observed || 0 }}</b> 只
           <template v-if="topic"> · 当前专题：{{ TOPICS[topic].label }}</template>
@@ -54,11 +53,11 @@
     <!-- 主分栏：毛孩档案 / 救助日记 -->
     <div class="guard-tabs">
       <button type="button" class="guard-tab" :class="{ on: tab === 'animals' }" @click="setTab('animals')">
-        <span class="guard-tab-tt">🐾 毛孩档案</span>
+        <span class="guard-tab-tt">毛孩档案</span>
         <span class="guard-tab-sub">未救助 · 救助中 · 待领养 · 已领养</span>
       </button>
       <button type="button" class="guard-tab" :class="{ on: tab === 'diary' }" @click="setTab('diary')">
-        <span class="guard-tab-tt">📔 救助日记</span>
+        <span class="guard-tab-tt">救助日记</span>
         <span class="guard-tab-sub">救助中心动态 · 领养人分享</span>
       </button>
       <button v-if="topic" type="button" class="guard-tab-reset" @click="setTopic('')">✕ 查看全部专题</button>
@@ -74,7 +73,6 @@
             {{ a.ico }} {{ a.label }}
           </button>
         </div>
-        <p class="adopt-tip">{{ adoptTip }}</p>
       </div>
 
       <div class="toolbar">
@@ -137,11 +135,6 @@ const q = reactive({ keyword: '', type: '', status: '', page: 1, pageSize: 9 })
 const list = ref([]), total = ref(0), loading = ref(true)
 
 const rescuedCount = computed(() => (statusCounts.value.rescuing || 0) + (statusCounts.value.available || 0) + (statusCounts.value.adopted || 0))
-
-const adoptTip = computed(() => {
-  if (adoption.value) return ADOPTION_TYPES[adoption.value].desc
-  return '「流浪领养」可在线提交领养申请；「转让领养」由原主人直接对接，详情页与卡片上会展示联系方式。'
-})
 
 const emptyText = computed(() => {
   const scope = topic.value ? `「${TOPICS[topic.value].label}」` : ''

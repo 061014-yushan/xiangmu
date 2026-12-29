@@ -36,7 +36,8 @@ export const Followups = {
 
 export const Users = {
   list: (params) => api.get('/api/users', { params }),
-  update: (id, data) => api.patch(`/api/users/${id}`, data)
+  update: (id, data) => api.patch(`/api/users/${id}`, data),
+  updateMe: (data) => api.patch('/api/users/me/profile', data)
 }
 
 export const Stats = {

@@ -11,7 +11,7 @@
         </div>
         <div class="kv" style="margin-top:12px">
           <span class="k">类型</span><span>{{ animalTypeText(a.type) }}</span>
-          <span class="k">救助专题</span><span>{{ TOPICS[a.topic || 'stray'].label }}（{{ TOPICS[a.topic || 'stray'].examples }}）</span>
+          <span class="k">救助专题</span><span>{{ TOPICS[a.topic || 'stray'].label }}</span>
           <span class="k">领养方式</span><span>{{ adoptionLabel(a.adoption_type) }}{{ a.adoption_type === 'transfer' ? ' · 原主人转让，直接联系' : ' · 可在线提交领养申请' }}</span>
           <span class="k">发现时间</span><span>{{ a.found_at || '—' }}</span>
           <span class="k">疫苗 / 绝育</span><span>{{ a.vaccinated ? '已接种' : '未接种' }} / {{ a.neutered ? '已绝育' : '未绝育' }}</span>
@@ -23,7 +23,7 @@
 
     <div v-if="a.status === 'available'" class="apply-box card">
       <template v-if="a.adoption_type === 'transfer'">
-        <h3>🔁 转让领养 · 联系转让主人</h3>
+        <h3>转让领养 · 联系转让主人</h3>
         <p class="muted small" style="margin:0 0 10px">这只毛孩由原主人转让领养，可先按下方方式联系了解情况、约时间见面；确认意向后也可以在线登记领养意向，便于平台回访。</p>
         <div class="transfer-box">
           <div class="transfer-main">
@@ -36,7 +36,7 @@
           </div>
         </div>
       </template>
-      <h3 v-else>🏕️ 流浪领养 · 我想领养</h3>
+      <h3 v-else>流浪领养 · 我想领养</h3>
       <p v-if="!auth.isLoggedIn" class="muted">请先 <router-link to="/login">登录</router-link> 后再提交领养申请。</p>
       <form v-else-if="!submitted" @submit.prevent="apply">
         <label>申请理由（养宠经验、居住情况等）</label>

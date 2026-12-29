@@ -1,10 +1,5 @@
 <template>
   <div v-if="a" class="act-detail">
-    <div class="act-crumb">
-      <router-link to="/activities">← 全部爱心活动</router-link>
-      <span class="muted small">/ {{ a.category }}</span>
-    </div>
-
     <div class="card act-article">
       <div v-if="covers.length" class="act-detail-cover">
       <ActivityCover :covers="covers" @open="viewer = $event" />

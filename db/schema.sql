@@ -21,6 +21,8 @@ CREATE TABLE IF NOT EXISTS users (
   org_verified  INTEGER NOT NULL DEFAULT 0
                 CHECK (org_verified IN (0,1)),               -- 是否已通过「企业 / 机构认证」
   org_name      TEXT,                                       -- 审核通过的机构名称（公开展示）
+  avatar        TEXT,                                       -- 主页头像（/uploads/xxx）
+  bio           TEXT,                                       -- 个性签名
   disabled      INTEGER NOT NULL DEFAULT 0
                 CHECK (disabled IN (0,1)),                  -- 软禁用
   created_at    TEXT    NOT NULL DEFAULT (datetime('now','localtime'))

@@ -52,7 +52,9 @@ for (const [col, def] of [
   ['verified', 'INTEGER NOT NULL DEFAULT 0'],
   ['verified_at', 'TEXT'],
   ['org_verified', 'INTEGER NOT NULL DEFAULT 0'],
-  ['org_name', 'TEXT']
+  ['org_name', 'TEXT'],
+  ['avatar', 'TEXT'],
+  ['bio', 'TEXT']
 ]) {
   if (!userCols.includes(col)) raw.exec(`ALTER TABLE users ADD COLUMN ${col} ${def}`)
 }

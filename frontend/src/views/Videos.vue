@@ -22,7 +22,7 @@
     </div>
 
     <div class="section-head">
-      <h3>🎬 「{{ keyword }}」相关视频</h3>
+      <h3>「{{ keyword }}」相关视频</h3>
       <a :href="searchUrl || biliSearchUrl" target="_blank" rel="noopener noreferrer" class="btn ghost sm">在哔哩哔哩查看全部 →</a>
     </div>
 
