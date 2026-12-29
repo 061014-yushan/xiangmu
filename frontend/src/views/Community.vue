@@ -6,6 +6,7 @@
       <span v-else class="banner-emoji">{{ EMOJI[activeCat] || '🐾' }}</span>
       <div class="banner-mask">
         <span class="banner-title">{{ activeCat === '全部' ? '毛孩之家 · 宠物社区' : activeCat }}</span>
+        <span v-if="activeCat === '全部'" class="banner-desc">聊聊你的养宠心得，分享毛孩被救助后的点滴近况 —— 在这里记录每一次善意，也见证它们慢慢好起来的样子。</span>
         <span class="banner-sub">{{ bannerSub }}</span>
       </div>
     </div>
