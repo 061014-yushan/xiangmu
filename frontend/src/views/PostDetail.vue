@@ -75,10 +75,10 @@
                   <svg class="c-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>
                   {{ c.likes || 0 }}
                 </button>
-                <button v-if="!isMine(c)" type="button" class="c-like c-dislike" :class="{ disliked: !!cDisliked[c.id] }" :aria-pressed="!!cDisliked[c.id]" :title="cDisliked[c.id] ? '取消不感兴趣，恢复显示' : '不感兴趣，折叠这条评论'" @click.stop="toggleDislike(c)">
+                <button v-if="!isMine(c)" type="button" class="c-like c-dislike" :class="{ disliked: !!cDisliked[c.id], breaking: !!cBreaking[c.id] }" :aria-pressed="!!cDisliked[c.id]" :title="cDisliked[c.id] ? '取消不感兴趣，恢复显示' : '不感兴趣，折叠这条评论'" @click.stop="toggleDislike(c)">
                   <svg class="c-ic c-ic-broken" viewBox="0 0 24 24" aria-hidden="true">
-                    <path class="c-ic-fill" d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>
-                    <path class="c-ic-crack" d="M12 8.5 10.6 10.6 13 12.2 11.4 14.2 12.6 16"/>
+                    <path class="c-half c-half-l" d="M12 5C10.5 3.5 9.26 3 7.5 3A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>
+                    <path class="c-half c-half-r" d="M12 5c1.5-1.5 2.74-2 4.5-2A5.5 5.5 0 0 1 22 8.5c0 2.3-1.5 4.05-3 5.5l-7 7Z"/>
                   </svg>
                   不感兴趣
                 </button>
@@ -86,7 +86,13 @@
               </div>
             </template>
             <div v-else class="c-fold-bar">
-              <span class="c-fold-tip">💔 已折叠不感兴趣的评论</span>
+              <span class="c-fold-tip">
+                <svg class="c-ic c-ic-fallen" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M12 5C10.5 3.5 9.26 3 7.5 3A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>
+                  <path d="M12 5c1.5-1.5 2.74-2 4.5-2A5.5 5.5 0 0 1 22 8.5c0 2.3-1.5 4.05-3 5.5l-7 7Z"/>
+                </svg>
+                已折叠不感兴趣的评论
+              </span>
               <button type="button" class="c-fold-btn" @click.stop="cExpanded[c.id] = true">展开</button>
               <button type="button" class="c-fold-btn strong" @click.stop="toggleDislike(c)">取消不感兴趣</button>
             </div>
@@ -149,6 +155,8 @@ const sending = ref(false)
 const cLiked = ref({})
 const cDisliked = ref({})
 const cExpanded = ref({})
+const cBreaking = ref({})
+const cBreakTimers = {}
 const delTarget = ref(null)
 const deleting = ref(false)
 const viewer = ref('')
@@ -280,7 +288,11 @@ function isMine(c) {
   return !!(auth.user && auth.user.id === c.author_id)
 }
 function isFolded(c) {
-  return !!cDisliked.value[c.id] && !cExpanded.value[c.id]
+  return !!cDisliked.value[c.id] && !cExpanded.value[c.id] && !cBreaking.value[c.id]
+}
+function clearBreak(id) {
+  if (cBreakTimers[id]) { clearTimeout(cBreakTimers[id]); delete cBreakTimers[id] }
+  if (cBreaking.value[id]) cBreaking.value[id] = false
 }
 function applyComments(list) {
   comments.value = list
@@ -290,9 +302,11 @@ function applyComments(list) {
     liked[c.id] = !!c.liked
     disliked[c.id] = !!c.disliked
   }
+  for (const k of Object.keys(cBreakTimers)) clearBreak(k)
   cLiked.value = liked
   cDisliked.value = disliked
   cExpanded.value = {}
+  cBreaking.value = {}
 }
 // 通用：先改本地状态，再把「切换点赞 / 取消点赞 / 切换不感兴趣 / 取消不感兴趣」串行发给服务端
 function syncCommentAct(c, kind, optimisticApply) {
@@ -308,7 +322,8 @@ function syncCommentAct(c, kind, optimisticApply) {
       if (seq === cActSeq[id]) {
         cLiked.value[id] = !!d.liked
         cDisliked.value[id] = !!d.disliked
-        if (d.disliked) cExpanded.value[id] = false
+        if (!d.disliked) clearBreak(id)
+        else cExpanded.value[id] = false
         const target = comments.value.find((x) => x.id === id)
         if (target) target.likes = d.likes
       }
@@ -331,7 +346,7 @@ function likeComment(c) {
     cLiked.value[id] = next
     if (next) {
       // 点赞会同时取消「不感兴趣」，并展开被折叠的评论
-      if (wasDisliked) { cDisliked.value[id] = false; cExpanded.value[id] = false }
+      if (wasDisliked) { clearBreak(id); cDisliked.value[id] = false; cExpanded.value[id] = false }
       c.likes = Math.max(0, Number(c.likes || 0) + 1)
     } else {
       c.likes = Math.max(0, Number(c.likes || 0) - 1)
@@ -345,7 +360,7 @@ function toggleDislike(c) {
     const next = !cDisliked.value[id]
     const wasLiked = !!cLiked.value[id]
     cDisliked.value[id] = next
-    // 点「不感兴趣」后立即折叠；取消后恢复显示
+    // 取消后恢复显示
     cExpanded.value[id] = false
     if (next) {
       // 不感兴趣会同时取消点赞
@@ -353,6 +368,15 @@ function toggleDislike(c) {
         cLiked.value[id] = false
         c.likes = Math.max(0, Number(c.likes || 0) - 1)
       }
+      // 先播放「两半心倒地」动画，动画结束再把评论折叠起来
+      clearBreak(id)
+      cBreaking.value[id] = true
+      cBreakTimers[id] = setTimeout(() => {
+        delete cBreakTimers[id]
+        cBreaking.value[id] = false
+      }, 620)
+    } else {
+      clearBreak(id)
     }
   })
 }
