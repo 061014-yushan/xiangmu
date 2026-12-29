@@ -61,40 +61,6 @@
       </div>
     </div>
 
-    <!-- 企业 / 机构认证（仅本人可见） -->
-    <div v-if="isMe" class="card org-card">
-      <div class="org-ico">🏥</div>
-      <div class="org-main">
-        <div class="org-title">
-          <h3>企业 / 救助机构认证</h3>
-          <span v-if="certStatus === 'approved'" class="tag available">✓ 已认证</span>
-          <span v-else-if="certStatus === 'pending'" class="tag pending">⏳ 审核中</span>
-          <span v-else-if="certStatus === 'rejected'" class="tag rejected">未通过</span>
-        </div>
-        <p class="muted small">
-          每个用手机号注册的账号都可以申请「企业号」；由平台管理员审核资质，通过后即可在
-          <router-link :to="{ path: '/topics', query: { tab: 'diary' } }">救助日记 · 救助中心动态</router-link>
-          中发布宠物近照、病况、体检结果与救助进展。
-        </p>
-        <p v-if="certStatus === 'approved'" class="org-note ok">
-          已认证机构：<b>{{ cert.org_name || auth.orgName }}</b> · 现在可以发布救助中心动态了
-        </p>
-        <p v-else-if="certStatus === 'pending'" class="org-note">
-          申请已提交（{{ fmtTime(cert?.created_at) }}），等待管理员审核，审核结果会显示在这里。
-        </p>
-        <p v-else-if="certStatus === 'rejected'" class="org-note bad">
-          上次申请未通过：{{ cert?.review_note || '资料不符合要求' }}，可修改资料后重新提交。
-        </p>
-      </div>
-      <div class="org-act">
-        <router-link v-if="certStatus === 'approved'" :to="{ path: '/topics', query: { tab: 'diary' } }" class="btn sm">发布救助动态</router-link>
-        <router-link v-else-if="!auth.verified" to="/verify" class="btn sm ghost">先去实名</router-link>
-        <button v-else-if="certStatus !== 'pending'" class="btn sm" @click="openCert">
-          {{ certStatus === 'rejected' ? '重新申请' : '申请企业认证' }}
-        </button>
-      </div>
-    </div>
-
     <!-- 分窗：社区动态 / 救助日记 / 收藏 / 点赞 / 浏览记录 -->
     <div class="upd-tabs prof-tabs">
       <button class="upd-tab" :class="{ active: tab === 'posts' }" @click="tab = 'posts'">
@@ -285,6 +251,37 @@
             <div class="settings-bind">
               <input v-model.trim="sf.email" placeholder="输入邮箱" type="email" />
               <button type="button" class="btn sm" :disabled="setBusy || !/\S+@\S+\.\S+/.test(sf.email)" @click="bindEmail">{{ sf.email ? '绑定' : ' ' }}</button>
+            </div>
+          </div>
+          <div class="settings-row">
+            <div class="settings-main">
+              <b>
+                申请官方认证
+                <span v-if="certStatus === 'approved'" class="tag available">✓ 已认证</span>
+                <span v-else-if="certStatus === 'pending'" class="tag pending">⏳ 审核中</span>
+                <span v-else-if="certStatus === 'rejected'" class="tag rejected">未通过</span>
+              </b>
+              <p class="muted small">
+                企业 / 救助机构认证：每个用手机号注册的账号都可以申请「企业号」，由平台管理员审核资质，通过后即可在
+                <router-link :to="{ path: '/topics', query: { tab: 'diary' } }">救助日记 · 救助中心动态</router-link>
+                中发布宠物近照、病况、体检结果与救助进展。
+              </p>
+              <p v-if="certStatus === 'approved'" class="org-note ok">
+                已认证机构：<b>{{ cert.org_name || auth.orgName }}</b> · 现在可以发布救助中心动态了
+              </p>
+              <p v-else-if="certStatus === 'pending'" class="muted small">
+                申请已提交（{{ fmtTime(cert?.created_at) }}），等待管理员审核，审核结果会显示在这里。
+              </p>
+              <p v-else-if="certStatus === 'rejected'" class="org-note bad">
+                上次申请未通过：{{ cert?.review_note || '资料不符合要求' }}，可修改资料后重新提交。
+              </p>
+            </div>
+            <div class="settings-bind">
+              <router-link v-if="certStatus === 'approved'" :to="{ path: '/topics', query: { tab: 'diary' } }" class="btn sm">发布救助动态</router-link>
+              <router-link v-else-if="!auth.verified" to="/verify" class="btn sm ghost">先去实名</router-link>
+              <button v-else-if="certStatus !== 'pending'" type="button" class="btn sm" @click="openCert">
+                {{ certStatus === 'rejected' ? '重新申请' : '申请官方认证' }}
+              </button>
             </div>
           </div>
 

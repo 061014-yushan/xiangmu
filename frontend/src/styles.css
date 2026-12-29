@@ -613,6 +613,7 @@ textarea { resize: vertical; min-height: 70px; }
 .settings-bind { display: flex; gap: 6px; }
 .settings-bind input { flex: 1; min-width: 120px; max-width: 180px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 13px; }
 .settings-bind input:focus { outline: none; border-color: var(--brand); }
+.settings-bind .btn { flex: none; white-space: nowrap; }
 /* 「我的」页面：我的登记与申请快捷入口 */
 .prof-quick { margin-top: 14px; padding: 16px 18px; }
 .prof-quick-title { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; font-size: 14px; font-weight: 700; color: var(--text); margin-bottom: 12px; }
