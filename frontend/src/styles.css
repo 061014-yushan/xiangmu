@@ -1989,3 +1989,9 @@ body { overflow-x: clip; }
   align-self: flex-start; color: #fff; background: rgba(0,0,0,.22);
   border: 1px solid rgba(255,255,255,.4); border-radius: 6px; padding: 2px 10px;
 }
+
+
+/* ---------- 守护驿站：选中单个专题时只显示「全部 + 当前专题」 ---------- */
+@media (min-width: 901px) {
+  .topic-grid.only-one { grid-template-columns: minmax(0, .74fr) minmax(0, 1fr); }
+}
