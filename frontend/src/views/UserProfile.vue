@@ -259,6 +259,36 @@
       </div>
     </div>
 
+    <!-- 好友邀请弹窗：通过二维码 / 邀请链接打开本页（?add=1）时弹出 -->
+    <div v-if="addPromptOpen && d && !isMe" class="modal-mask" @click.self="closeAddPrompt">
+      <div class="modal add-friend-modal" style="max-width:420px">
+        <div class="pm-head">
+          <div class="pm-logo">🤝</div>
+          <div class="pm-titles"><h3>加 TA 为好友</h3><p>你通过二维码或邀请链接找到了 {{ d.user.name }}</p></div>
+          <button type="button" class="pm-x" @click="closeAddPrompt">✕</button>
+        </div>
+        <div class="addp-body">
+          <span class="avatar addp-avatar">
+            <img v-if="d.user.avatar" :src="assetUrl(d.user.avatar)" :alt="d.user.name" />
+            <template v-else>{{ (d.user.name || 'U').slice(0, 1) }}</template>
+          </span>
+          <div class="addp-info">
+            <b>{{ d.user.name }}</b>
+            <span class="muted small">毛孩号：{{ d.user.id }}</span>
+          </div>
+          <div v-if="follow.mutual" class="addp-state ok">✅ 你们已经是好友啦，可以随时私信畅聊</div>
+          <div v-else-if="follow.is_following" class="addp-state">已关注 TA，等对方回关后即成为好友</div>
+          <div v-else-if="follow.follows_me" class="addp-state">TA 已经关注了你，回关即可成为好友</div>
+          <div class="addp-acts">
+            <button type="button" class="btn ghost" @click="closeAddPrompt">{{ follow.is_following ? '关闭' : '暂不添加' }}</button>
+            <button v-if="!follow.is_following" type="button" class="btn" :disabled="followBusy" @click="acceptAddFriend">
+              {{ followBusy ? '处理中…' : (follow.follows_me ? '回关成为好友' : '加为好友') }}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <!-- 编辑主页资料弹窗 -->
     <div v-if="showEdit" class="modal-mask" @click.self="showEdit = false">
       <div class="modal" style="max-width:480px">
@@ -825,6 +855,31 @@ function applyFollowResult(res) {
   d.value.followers = res.followers
   if (d.value.counts) d.value.counts.followers = res.followers
 }
+
+// 好友邀请落地：通过 /users/:id?add=1（二维码 / 邀请链接）打开时弹出「加为好友」
+const addPromptOpen = ref(false)
+function clearAddQuery() {
+  if (!route.query.add) return
+  const q = { ...route.query }
+  delete q.add
+  router.replace({ path: route.path, query: q })
+}
+function closeAddPrompt() {
+  addPromptOpen.value = false
+  clearAddQuery()
+}
+async function acceptAddFriend() {
+  if (!auth.isLoggedIn) return goLogin()
+  if (!d.value || followBusy.value) return
+  followBusy.value = true
+  try {
+    const res = (await Social.follow(d.value.user.id)).data
+    applyFollowResult(res)
+    toast(res.relation.mutual ? '你们已经是好友，可以无限畅聊了' : '已添加 TA 为好友，对方回关后即可互聊', 'ok')
+    closeAddPrompt()
+  } catch { /* 统一提示 */ }
+  followBusy.value = false
+}
 async function toggleFollow() {
   if (!auth.isLoggedIn) return goLogin()
   if (!d.value || followBusy.value) return
@@ -945,6 +1000,7 @@ async function loadInteractions(force = false) {
 
 async function load() {
   d.value = null
+  addPromptOpen.value = false
   opened.value = null
   iloaded.value = {}
   ilist.value = []
@@ -953,6 +1009,7 @@ async function load() {
     d.value = (await Profiles.get(route.params.id)).data
     if (!isMe.value && itab.value === 'views') itab.value = 'favorites'
     loadInteractions(true)
+    if (!isMe.value && route.query.add === '1') addPromptOpen.value = true
   }
   catch { /* 统一提示 */ }
 }

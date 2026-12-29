@@ -2,10 +2,11 @@
   <div class="msg-page">
     <div class="upd-hero msg-hero">
       <div class="upd-hero-ico">💬</div>
-      <div>
+      <div class="msg-hero-copy">
         <h2>私信 · 深度交流</h2>
         <p>关注 TA 后可以发私信；单向关注时一次只能发 1 条，等对方回复后才能继续；互相关注后不限条数</p>
       </div>
+      <button type="button" class="btn msg-add-btn" @click="openAddFriend">＋ 加好友</button>
     </div>
 
     <div class="msg-shell card">
@@ -131,6 +132,90 @@
         </div>
       </section>
     </div>
+
+    <!-- 加好友弹窗：搜索毛孩号 / 我的二维码 / 邀请链接 -->
+    <div v-if="showAdd" class="modal-mask" @click.self="closeAdd">
+      <div class="modal add-friend-modal">
+        <div class="pm-head">
+          <div class="pm-logo">🤝</div>
+          <div class="pm-titles">
+            <h3>加好友</h3>
+            <p>搜索对方的毛孩号，或把你的二维码 / 邀请链接分享给朋友</p>
+          </div>
+          <button type="button" class="pm-x" @click="closeAdd">✕</button>
+        </div>
+
+        <div class="addf-tabs">
+          <button type="button" class="addf-tab" :class="{ active: addTab === 'search' }" @click="addTab = 'search'">🔍 搜索毛孩号</button>
+          <button type="button" class="addf-tab" :class="{ active: addTab === 'qr' }" @click="switchAddTab('qr')">📱 我的二维码</button>
+          <button type="button" class="addf-tab" :class="{ active: addTab === 'link' }" @click="switchAddTab('link')">🔗 邀请链接</button>
+        </div>
+
+        <!-- 方式一：搜索毛孩号 -->
+        <div v-if="addTab === 'search'" class="addf-pane">
+          <div class="addf-search">
+            <input
+              v-model.trim="searchId" type="text" inputmode="numeric" maxlength="10"
+              placeholder="输入对方的毛孩号（纯数字）" @keydown.enter="doSearch"
+            />
+            <button type="button" class="btn" :disabled="searching" @click="doSearch">{{ searching ? '搜索中…' : '搜索' }}</button>
+          </div>
+          <p class="muted small addf-tip">毛孩号是每位用户在平台的唯一编号，可以在对方主页昵称下方看到。</p>
+          <div v-if="searchDone && !searchResult" class="addf-empty">没有找到毛孩号为 {{ lastSearchId }} 的用户，检查一下号码是否正确吧</div>
+          <div v-if="searchResult" class="addf-user">
+            <span class="avatar addf-avatar">
+              <img v-if="searchResult.user.avatar" :src="assetUrl(searchResult.user.avatar)" :alt="searchResult.user.name" />
+              <template v-else>{{ (searchResult.user.name || 'U').slice(0, 1) }}</template>
+            </span>
+            <div class="addf-user-info">
+              <div class="addf-user-name">
+                <b>{{ searchResult.user.name }}</b>
+                <span class="chip">{{ ROLE[searchResult.user.role] || searchResult.user.role }}</span>
+                <span v-if="searchResult.user.verified" class="badge-verified">✓ 已实名</span>
+              </div>
+              <div class="muted small addf-user-sub">毛孩号：{{ searchResult.user.id }}<template v-if="searchResult.user.bio"> · {{ searchResult.user.bio }}</template></div>
+            </div>
+            <div class="addf-user-act">
+              <span v-if="searchResult.follow?.mutual" class="addf-state ok">✅ 已是好友</span>
+              <span v-else-if="searchResult.follow?.is_following" class="addf-state">已关注 · 等对方回关</span>
+              <button v-else type="button" class="btn sm" :disabled="addBusyId === searchResult.user.id" @click="addFriend(searchResult)">
+                {{ searchResult.follow?.follows_me ? '回关成为好友' : '加为好友' }}
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 方式二：我的二维码 -->
+        <div v-else-if="addTab === 'qr'" class="addf-pane addf-qr-pane">
+          <div class="addf-qr-box">
+            <img v-if="qrDataUrl" :src="qrDataUrl" class="addf-qr-img" alt="我的加好友二维码" />
+            <div v-else class="addf-qr-loading">二维码生成中…</div>
+          </div>
+          <div class="addf-me">
+            <b>{{ auth.user?.name || '我' }}</b>
+            <span class="muted small">毛孩号：{{ myId }}</span>
+          </div>
+          <p class="muted small addf-qr-tip">朋友用微信或浏览器扫码，会打开你的主页并可以直接加你为好友</p>
+          <div class="addf-qr-acts">
+            <button type="button" class="btn sm" @click="saveQr">保存二维码</button>
+            <button type="button" class="btn sm ghost" @click="switchAddTab('link')">改用邀请链接</button>
+          </div>
+        </div>
+
+        <!-- 方式三：邀请链接 -->
+        <div v-else class="addf-pane">
+          <p class="muted small addf-tip">把你的专属邀请链接发给朋友，对方打开后就能在主页加你为好友。</p>
+          <div class="addf-link-row">
+            <input class="addf-link-input" type="text" :value="inviteLink" readonly aria-label="我的邀请链接" @focus="$event.target.select()" />
+            <button type="button" class="btn sm" @click="copyInvite">复制链接</button>
+          </div>
+          <div class="addf-link-preview">
+            <div class="muted small">链接预览</div>
+            <div class="addf-link-url">{{ inviteLink }}</div>
+          </div>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -139,7 +224,8 @@ import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useMessageStore } from '@/stores/messages'
-import { Messages, Social } from '@/api'
+import { Messages, Profiles, Social } from '@/api'
+import QRCode from 'qrcode'
 import { ROLE } from '@/utils/labels'
 import { fmtRelative, fmtChatTime, parseTime } from '@/utils/time'
 import { toast } from '@/utils/toast'
@@ -362,6 +448,117 @@ async function send() {
     loadChat(activeId.value, { silent: true })
   }
   sending.value = false
+}
+
+// ---------- 加好友：搜索毛孩号 / 二维码 / 邀请链接 ----------
+const showAdd = ref(false)
+const addTab = ref('search') // search | qr | link
+const searchId = ref('')
+const lastSearchId = ref('')
+const searching = ref(false)
+const searchDone = ref(false)
+const searchResult = ref(null)
+const addBusyId = ref(0)
+const qrDataUrl = ref('')
+
+// 邀请链接：打开对方主页并带 ?add=1，落地后弹出「加为好友」确认窗
+const inviteLink = computed(() => {
+  const id = myId.value
+  if (!id) return ''
+  const base = import.meta.env.BASE_URL || '/'
+  const prefix = base.endsWith('/') ? base : base + '/'
+  return `${location.origin}${prefix}users/${id}?add=1`
+})
+
+function openAddFriend() {
+  showAdd.value = true
+  addTab.value = 'search'
+  searchId.value = ''
+  lastSearchId.value = ''
+  searchDone.value = false
+  searchResult.value = null
+}
+
+function closeAdd() {
+  showAdd.value = false
+}
+
+function switchAddTab(tab) {
+  addTab.value = tab
+  if (tab === 'qr') ensureQr()
+}
+
+async function ensureQr() {
+  if (qrDataUrl.value || !inviteLink.value) return
+  try {
+    qrDataUrl.value = await QRCode.toDataURL(inviteLink.value, {
+      width: 520, margin: 1, errorCorrectionLevel: 'M',
+      color: { dark: '#2b1d14', light: '#ffffff' }
+    })
+  } catch {
+    toast('二维码生成失败，可以改用邀请链接分享')
+  }
+}
+
+async function doSearch() {
+  if (searching.value) return
+  const id = String(searchId.value || '').trim()
+  if (!/^\d+$/.test(id) || Number(id) <= 0) return toast('请输入正确的毛孩号（纯数字）')
+  if (Number(id) === myId.value) return toast('这是你自己的毛孩号，把二维码或邀请链接分享给朋友吧')
+  searching.value = true
+  searchResult.value = null
+  searchDone.value = false
+  lastSearchId.value = id
+  try {
+    const data = (await Profiles.get(id)).data
+    searchResult.value = {
+      user: data.user,
+      follow: data.follow || { is_following: false, follows_me: false, mutual: false }
+    }
+  } catch { /* 未找到时由请求层提示，下方展示空状态 */ }
+  searching.value = false
+  searchDone.value = true
+}
+
+async function addFriend(item) {
+  const u = item?.user
+  if (!u || addBusyId.value) return
+  if (Number(u.id) === myId.value) return
+  addBusyId.value = Number(u.id)
+  try {
+    const d = (await Social.follow(u.id)).data
+    item.follow = { ...(item.follow || {}), ...(d.relation || {}) }
+    toast(d.relation?.mutual ? '你们已经是好友，可以无限畅聊了' : '已关注 TA，对方回关后即可成为好友', 'ok')
+    await loadConversations()
+  } catch { /* 统一提示 */ }
+  addBusyId.value = 0
+}
+
+function saveQr() {
+  if (!qrDataUrl.value) return toast('二维码还在生成，请稍候再试')
+  const a = document.createElement('a')
+  a.href = qrDataUrl.value
+  a.download = `毛孩之家-加好友二维码-${myId.value}.png`
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  toast('二维码已保存', 'ok')
+}
+
+async function copyInvite() {
+  const text = inviteLink.value
+  if (!text) return
+  try {
+    if (navigator.clipboard && window.isSecureContext) await navigator.clipboard.writeText(text)
+    else {
+      const ta = document.createElement('textarea')
+      ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0'
+      document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta)
+    }
+    toast('邀请链接已复制，发给朋友即可加你为好友', 'ok')
+  } catch {
+    toast('复制失败，请长按链接手动复制')
+  }
 }
 
 watch(() => route.query.to, (to) => {
