@@ -481,6 +481,13 @@ textarea { resize: vertical; min-height: 70px; }
 .upd-tab-tt { font-size: 16px; font-weight: 700; color: var(--text); }
 .upd-tab-sub { font-size: 12px; color: var(--muted); }
 .upd-tab-n { margin-top: 6px; font-size: 12px; color: var(--brand-dark); background: var(--brand-light); border: 1px solid #e0d7cc; padding: 1px 10px; border-radius: 6px; }
+/* 个人主页：五个分窗标签横排成一行（紧凑胶囊样式） */
+.prof-tabs { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
+.prof-tabs .upd-tab { flex-direction: row; align-items: center; gap: 8px; padding: 10px 16px; }
+.prof-tabs .upd-tab-ico { font-size: 18px; }
+.prof-tabs .upd-tab-tt { font-size: 14px; }
+.prof-tabs .upd-tab-sub { display: none; }
+.prof-tabs .upd-tab-n { margin-top: 0; }
 .upd-bar { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-bottom: 14px; }
 .upd-card { display: flex; gap: 16px; padding: 16px 18px; }
 .upd-img {
