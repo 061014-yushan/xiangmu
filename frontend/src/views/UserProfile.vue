@@ -95,7 +95,7 @@
       </div>
     </div>
 
-    <!-- 分窗 -->
+    <!-- 分窗：社区动态 / 救助日记 / 收藏 / 点赞 / 浏览记录 -->
     <div class="upd-tabs prof-tabs">
       <button class="upd-tab" :class="{ active: tab === 'posts' }" @click="tab = 'posts'">
         <span class="upd-tab-ico">💬</span>
@@ -108,6 +108,24 @@
         <span class="upd-tab-tt">救助日记</span>
         <span class="upd-tab-sub">救助中心动态 / 领养人分享</span>
         <span class="upd-tab-n">{{ d.counts.updates }} 篇</span>
+      </button>
+      <button class="upd-tab" :class="{ active: tab === 'favorites' }" @click="setItab('favorites')">
+        <span class="upd-tab-ico">⭐</span>
+        <span class="upd-tab-tt">收藏</span>
+        <span class="upd-tab-sub">收藏过的帖子</span>
+        <span class="upd-tab-n">{{ itab === 'favorites' ? itotal : '' }}</span>
+      </button>
+      <button class="upd-tab" :class="{ active: tab === 'likes' }" @click="setItab('likes')">
+        <span class="upd-tab-ico">❤️</span>
+        <span class="upd-tab-tt">点赞</span>
+        <span class="upd-tab-sub">点赞过的帖子</span>
+        <span class="upd-tab-n">{{ itab === 'likes' ? itotal : '' }}</span>
+      </button>
+      <button v-if="isMe" class="upd-tab" :class="{ active: tab === 'views' }" @click="setItab('views')">
+        <span class="upd-tab-ico">🕘</span>
+        <span class="upd-tab-tt">浏览记录</span>
+        <span class="upd-tab-sub">最近浏览的帖子</span>
+        <span class="upd-tab-n">{{ itab === 'views' ? itotal : '' }}</span>
       </button>
     </div>
 
@@ -147,7 +165,7 @@
     </div>
 
     <!-- 毛孩日记 -->
-    <div v-else>
+    <div v-else-if="tab === 'updates'">
       <EmptyState v-if="!d.updates.length" text="还没有发布过救助日记" icon="📔" />
       <div v-else class="prof-list">
         <div v-for="u in d.updates" :key="u.id" class="card prof-post">
@@ -172,21 +190,11 @@
     </div>
 
     <!-- 收藏 / 点赞 / 浏览记录 -->
-    <div class="card prof-acts">
-      <div class="prof-quick-title">
-        互动记录
-        <span class="muted small">{{ isMe ? '你收藏、点赞过的帖子与最近浏览记录都会保存在这里' : 'TA 收藏与点赞过的帖子' }}</span>
-      </div>
-      <div class="prof-act-tabs">
-        <button type="button" class="prof-act-tab" :class="{ on: itab === 'favorites' }" @click="setItab('favorites')">⭐ 收藏</button>
-        <button type="button" class="prof-act-tab" :class="{ on: itab === 'likes' }" @click="setItab('likes')">❤️ 点赞</button>
-        <button v-if="isMe" type="button" class="prof-act-tab" :class="{ on: itab === 'views' }" @click="setItab('views')">🕘 浏览记录</button>
-        <span class="muted small prof-act-count">共 {{ itotal }} 条</span>
-      </div>
-      <div v-if="iloading" class="muted small" style="padding:12px 0">加载中...</div>
-      <div v-else-if="!ilist.length" class="muted small" style="padding:12px 0">
-        {{ itab === 'favorites' ? '还没有收藏过帖子' : itab === 'likes' ? '还没有点赞过帖子' : '还没有浏览记录' }}
-      </div>
+    <div v-else>
+      <div v-if="iloading" class="muted small" style="padding:20px 0">加载中...</div>
+      <EmptyState v-else-if="!ilist.length"
+        :text="tab === 'favorites' ? '还没有收藏过帖子' : tab === 'likes' ? '还没有点赞过帖子' : '还没有浏览记录'"
+        :icon="tab === 'favorites' ? '⭐' : tab === 'likes' ? '❤️' : '🕘'" />
       <div v-else class="prof-act-list">
         <router-link v-for="p in ilist" :key="p.id" :to="'/community/' + p.id" class="prof-act-row">
           <span class="prof-act-thumb">
@@ -203,7 +211,7 @@
             </span>
           </span>
           <span class="muted small prof-act-time">
-            {{ itab === 'views' ? '浏览于 ' : itab === 'likes' ? '点赞于 ' : '收藏于 ' }}{{ fmtTime(p.interacted_at) }}
+            {{ tab === 'views' ? '浏览于 ' : tab === 'likes' ? '点赞于 ' : '收藏于 ' }}{{ fmtTime(p.interacted_at) }}
           </span>
         </router-link>
       </div>
@@ -625,7 +633,8 @@ const itotal = ref(0)
 const iloading = ref(false)
 const iloaded = ref({})
 function setItab(t) {
-  if (itab.value === t) return
+  if (tab.value === t) return
+  tab.value = t
   itab.value = t
   ilist.value = []
   itotal.value = 0
