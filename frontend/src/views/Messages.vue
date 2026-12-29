@@ -93,16 +93,18 @@
             </div>
             <template v-for="(m, i) in messages" :key="m.id">
               <div v-if="showTimeDivider(i)" class="chat-time-divider"><span>{{ fmtChatTime(m.created_at) }}</span></div>
-              <div class="bubble-row" :class="{ mine: m.sender_id === myId }">
+              <div class="bubble-row" :class="{ mine: m.sender_id === myId, failed: m.failed }">
                 <span v-if="m.sender_id !== myId" class="avatar bubble-avatar">
                   <img v-if="chatUser.avatar" :src="assetUrl(chatUser.avatar)" :alt="chatUser.name" />
                   <template v-else>{{ (chatUser.name || 'U').slice(0, 1) }}</template>
                 </span>
-                <div class="bubble" :class="{ mine: m.sender_id === myId }">
+                <span v-if="m.failed" class="bubble-fail-ico" title="未送达">!</span>
+                <div class="bubble" :class="{ mine: m.sender_id === myId, failed: m.failed }">
                   <div class="bubble-text">{{ m.content }}</div>
-                  <div v-if="m.sender_id === myId && i === lastMineIndex" class="bubble-read">{{ m.is_read ? '已读' : '未读' }}</div>
+                  <div v-if="m.sender_id === myId && !m.failed && i === lastMineIndex" class="bubble-read">{{ m.is_read ? '已读' : '未读' }}</div>
                 </div>
               </div>
+              <div v-if="m.failed" class="bubble-fail-note">{{ m.failNote || '对方回复前只能发送一条信息' }}</div>
             </template>
           </div>
 
@@ -110,7 +112,7 @@
           <footer class="chat-input">
             <textarea
               ref="inputRef" v-model="draft" class="chat-textarea" rows="2" maxlength="500"
-              :disabled="!relation.can_send || sending" :placeholder="inputPlaceholder"
+              :disabled="!inputEnabled || sending" :placeholder="inputPlaceholder"
               @keydown.enter.exact.prevent="send"
             ></textarea>
             <div class="chat-input-foot">
@@ -193,14 +195,18 @@ const relText = computed(() => {
 const inputHint = computed(() => {
   const r = relation.value
   if (r.can_send) return 'Enter 发送，Shift + Enter 换行'
-  if (r.reason === 'waiting_reply') return '等待对方回复后即可继续发送'
+  if (r.reason === 'waiting_reply') return 'Enter 发送，Shift + Enter 换行'
   if (r.follows_me) return '回复对方，或回关 TA 后无限畅聊'
   return '关注对方后才能发送私信'
 })
 
+// 等待对方回复时仍可输入与发送，只是发出去的消息不会送达（气泡旁显示红色感叹号）
+const waitingReply = computed(() => relation.value.reason === 'waiting_reply' && !relation.value.can_send)
+const inputEnabled = computed(() => relation.value.can_send || waitingReply.value)
+
 const inputPlaceholder = computed(() => {
   const r = relation.value
-  if (r.can_send) return '写下你想说的话，友善交流…'
+  if (r.can_send || waitingReply.value) return '写下你想说的话，友善交流…'
   return inputHint.value
 })
 
@@ -212,7 +218,7 @@ const emptyText = computed(() => {
   return '关注对方后，就可以给 TA 发第一条消息了'
 })
 
-const canSendNow = computed(() => relation.value.can_send && !sending.value && !!draft.value.trim())
+const canSendNow = computed(() => inputEnabled.value && !sending.value && !!draft.value.trim())
 
 const lastMineIndex = computed(() => {
   for (let i = messages.value.length - 1; i >= 0; i--) {
@@ -257,12 +263,16 @@ async function loadChat(userId, opts = {}) {
   try {
     const d = (await Messages.with(id)).data
     if (seq !== loadSeq) return
-    const prevLast = messages.value[messages.value.length - 1]?.id
+    const prevList = messages.value.filter((m) => !m.failed)
+    const prevLast = prevList[prevList.length - 1]?.id
     const nextLast = d.messages[d.messages.length - 1]?.id
-    const changed = !opts.silent || d.messages.length !== messages.value.length || nextLast !== prevLast
+    const changed = !opts.silent || d.messages.length !== prevList.length || nextLast !== prevLast
+    // 轮询刷新时保留本地未送达的提示气泡，直到对方回复（恢复可发送）或切换会话
+    const locals = opts.silent ? messages.value.filter((m) => m.failed) : []
+    const keepLocals = locals.length && d.relation.reason === 'waiting_reply' && !d.relation.can_send
     chatUser.value = d.user
     relation.value = d.relation
-    messages.value = d.messages
+    messages.value = keepLocals ? [...d.messages, ...locals] : d.messages
     if (changed) scrollBottom()
     await Promise.all([loadConversations(), msgStore.refresh()])
   } catch {
@@ -312,10 +322,31 @@ async function unfollowActive() {
   followBusy.value = false
 }
 
+function pushUnsent(text) {
+  messages.value.push({
+    id: 'local-fail-' + Date.now(),
+    sender_id: myId.value,
+    receiver_id: activeId.value,
+    content: text,
+    created_at: new Date().toISOString(),
+    is_read: false,
+    failed: true,
+    failNote: '对方回复前只能发送一条信息'
+  })
+  draft.value = ''
+  scrollBottom()
+}
+
 async function send() {
   if (!canSendNow.value) return
   const text = draft.value.trim()
   if (!text) return
+  // 非互关且对方尚未回复：仍然允许编辑并点发送，但这条消息不会真正送达，
+  // 气泡旁显示红色感叹号，下方提示「对方回复前只能发送一条信息」
+  if (!relation.value.can_send) {
+    if (relation.value.reason === 'waiting_reply') pushUnsent(text)
+    return
+  }
   sending.value = true
   try {
     const d = (await Messages.send({ receiver_id: activeId.value, content: text })).data
@@ -325,7 +356,9 @@ async function send() {
     scrollBottom()
     await loadConversations()
   } catch {
-    // 发送失败（如额度已用完 / 关注关系变化）：静默同步一次最新状态
+    // 发送失败：如果是等待回复状态，按本地未送达气泡展示
+    if (relation.value.reason === 'waiting_reply') pushUnsent(text)
+    // 静默同步一次最新状态（如额度已用完 / 关注关系变化）
     loadChat(activeId.value, { silent: true })
   }
   sending.value = false
