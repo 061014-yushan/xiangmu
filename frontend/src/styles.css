@@ -610,7 +610,7 @@ textarea { resize: vertical; min-height: 70px; }
 .prof-name h2 { margin: 0; font-size: 22px; }
 .prof-info p { margin: 6px 0 0; }
 .prof-meta { letter-spacing: .2px; }
-.prof-stats { display: flex; gap: 28px; align-items: flex-start; flex-wrap: wrap; row-gap: 10px; }
+.prof-stats { display: flex; gap: 28px; align-items: flex-start; flex-wrap: wrap; row-gap: 10px; justify-content: center; }
 .prof-stats > div, .prof-stats > button { display: flex; flex-direction: column; align-items: flex-start; }
 .prof-stats > .prof-stats-actions { flex-direction: row; align-items: center; gap: 8px; }
 .prof-stats-actions .btn { border-radius: 999px; padding: 7px 18px; }
@@ -618,7 +618,7 @@ textarea { resize: vertical; min-height: 70px; }
 .prof-stats-actions .btn.ghost:hover { background: #e8e9ec; border-color: transparent; box-shadow: none; }
 .prof-stats b { font-size: 20px; color: var(--text); line-height: 1.25; }
 .prof-stats span { font-size: 12px; color: var(--muted); }
-.prof-head .prof-actions { margin-top: 0; }
+.prof-head .prof-actions { margin-top: 0; justify-content: center; }
 .prof-head .prof-actions .btn { border-radius: 999px; padding: 8px 22px; }
 .prof-head .prof-actions .btn.ghost { background: #f2f3f5; border-color: transparent; color: var(--text); }
 .prof-head .prof-actions .btn.ghost:hover { background: #e8e9ec; border-color: transparent; box-shadow: none; }
@@ -683,7 +683,7 @@ textarea { resize: vertical; min-height: 70px; }
   .prof-head { padding: 18px 16px; gap: 14px; }
   .prof-top { gap: 12px; }
   .prof-avatar { width: 68px; height: 68px; font-size: 28px; }
-  .prof-stats { gap: 20px; justify-content: flex-start; }
+  .prof-stats { gap: 20px; justify-content: center; }
   .prof-post { flex-direction: column; }
   .prof-post-img { width: 100%; height: 180px; }
   .prof-quick { padding: 14px 12px; }
@@ -1728,8 +1728,8 @@ h1, h2, h3 { letter-spacing: -.01em; }
 .prof-avatar img, .userbox .avatar img, .conv-avatar img, .chat-avatar img, .bubble-avatar img {
   width: 100%; height: 100%; object-fit: cover; display: block;
 }
-.prof-bio { margin: 0 !important; font-size: 14px; color: var(--text); line-height: 1.6; }
-.prof-bio-empty { margin: 0 !important; }
+.prof-bio { margin: 0 !important; font-size: 14px; color: var(--text); line-height: 1.6; text-align: center; }
+.prof-bio-empty { margin: 0 !important; text-align: center; }
 .prof-edit-btn { margin-left: auto; }
 .prof-edit-btn + .prof-edit-btn { margin-left: 6px; }
 .edit-avatar-row { display: flex; align-items: center; gap: 14px; padding: 6px 0 4px; }
