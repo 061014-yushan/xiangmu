@@ -1,12 +1,5 @@
 <template>
   <div>
-    <!-- 大类入口 -->
-    <div class="ctabs">
-      <button v-for="c in tabList" :key="c" class="ctab" :class="{ active: activeCat === c }" @click="selectCat(c)">
-        {{ c }}
-      </button>
-    </div>
-
     <!-- 顶部横幅：左文案 + 右原图完整展示（按高度等比缩放，不放大不裁切），保证清晰且主体完整 -->
     <div class="banner" :class="{ 'has-img': !!bannerImg }">
       <img v-if="bannerImg" class="banner-main" :src="bannerImg" :key="bannerImg" alt="" :style="{ objectPosition: bannerPos }" />
@@ -19,8 +12,17 @@
 
     <!-- 分类卡片：封面 = 该分类讨论最高的宠物照片 -->
     <div class="cat-row">
+      <!-- "全部"入口卡片 -->
+      <div class="cat-card cat-card-all" :class="{ active: activeCat === '全部' }" @click="selectCat('全部')">
+        <span class="cat-emoji">🐾</span>
+        <div class="cat-mask">
+          <div class="cat-name">全部</div>
+          <div class="cat-heat">{{ total }} 条动态</div>
+        </div>
+      </div>
       <div
         v-for="c in catList" :key="c.category" class="cat-card"
+        :class="{ active: activeCat === c.category }"
         @mouseenter="hoverCat = c" @mouseleave="hoverCat = null"
         @click="selectCat(c.category)"
       >
@@ -209,7 +211,6 @@ const form = ref({ title: '', content: '', tags: '', image: '', imgName: '' })
 const followingSet = ref({})
 const followBusy = ref({})
 
-const tabList = computed(() => ['全部', ...catList.value.map((c) => c.category)])
 const bannerSub = computed(() => {
   if (activeCat.value === '全部') return '共 ' + total.value + ' 条求助与讨论'
   const c = catInfo(activeCat.value)
