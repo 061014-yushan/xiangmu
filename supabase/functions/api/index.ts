@@ -878,7 +878,7 @@ async function handleCommunityCategories() {
     const likes = r ? r.likes : 0
     const cmts = r ? r.comments : 0
     return { category: cat, posts: postsN, likes, comments: cmts, heat: likes + cmts, cover: r && r.cover ? r.cover : null }
-  }).filter((c) => c.posts > 0)
+  }).filter((c) => c.posts > 0 || c.category === '其他')
   list.sort((a, b) => (b.cover ? 1 : 0) - (a.cover ? 1 : 0) || b.heat - a.heat)
   return ok({ list })
 }
