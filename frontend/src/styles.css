@@ -653,6 +653,7 @@ textarea { resize: vertical; min-height: 70px; }
 }
 .prof-tabs { margin-top: 16px; }
 .prof-bar { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-bottom: 14px; }
+.prof-bar .btn.cta { padding: 9px 22px; font-weight: 700; border-radius: 999px; box-shadow: 0 6px 18px rgba(217,99,48,.35); }
 .prof-list { display: flex; flex-direction: column; gap: 12px; }
 .prof-post { display: flex; gap: 16px; padding: 16px 18px; }
 .prof-post-img { width: 150px; height: 112px; object-fit: cover; border-radius: var(--radius-sm); flex: none; cursor: zoom-in; align-self: flex-start; }

@@ -103,10 +103,9 @@
       </button>
     </div>
 
-    <div v-if="isMe" class="prof-bar">
-      <span class="muted small">想再发一条？</span>
-      <router-link to="/community" class="btn sm ghost">去社区发帖</router-link>
-      <router-link :to="{ path: '/topics', query: { tab: 'diary' } }" class="btn sm">写救助日记</router-link>
+    <div v-if="isMe && (tab === 'posts' || tab === 'updates')" class="prof-bar">
+      <router-link v-if="tab === 'posts'" to="/community" class="btn sm cta">✏️ 去社区发帖</router-link>
+      <router-link v-else :to="{ path: '/topics', query: { tab: 'diary' } }" class="btn sm cta">📔 写救助日记</router-link>
     </div>
 
     <!-- 社区动态 -->
