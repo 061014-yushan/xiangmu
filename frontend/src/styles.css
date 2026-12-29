@@ -2020,15 +2020,15 @@ body { overflow-x: clip; }
   position: absolute; right: 0; top: 0; z-index: 1; width: 52%; max-width: none;
   height: 100%; align-self: auto; border-radius: 0; background: transparent;
   pointer-events: none; overflow: hidden;
-  /* 左缘 S 形长渐隐：从图片最左 0 柔和过渡到约一半处，与社区横幅一致 */
-  -webkit-mask-image: linear-gradient(90deg, rgba(0,0,0,0) 0%, rgba(0,0,0,.04) 6%, rgba(0,0,0,.13) 13%, rgba(0,0,0,.31) 21%, rgba(0,0,0,.56) 29%, rgba(0,0,0,.81) 37%, rgba(0,0,0,.96) 44%, #000 50%);
-  mask-image: linear-gradient(90deg, rgba(0,0,0,0) 0%, rgba(0,0,0,.04) 6%, rgba(0,0,0,.13) 13%, rgba(0,0,0,.31) 21%, rgba(0,0,0,.56) 29%, rgba(0,0,0,.81) 37%, rgba(0,0,0,.96) 44%, #000 50%);
 }
 .hero-slide {
   position: absolute; inset: 0; z-index: 1;
   transform: translateX(100%); opacity: 1;
   transition: transform .65s cubic-bezier(.22,.61,.36,1);
   will-change: transform;
+  /* 左缘 S 形长渐隐放在每张滑片上：滑动切入时新图左缘同样渐隐，不会出现硬边竖线 */
+  -webkit-mask-image: linear-gradient(90deg, rgba(0,0,0,0) 0%, rgba(0,0,0,.04) 6%, rgba(0,0,0,.13) 13%, rgba(0,0,0,.31) 21%, rgba(0,0,0,.56) 29%, rgba(0,0,0,.81) 37%, rgba(0,0,0,.96) 44%, #000 50%);
+  mask-image: linear-gradient(90deg, rgba(0,0,0,0) 0%, rgba(0,0,0,.04) 6%, rgba(0,0,0,.13) 13%, rgba(0,0,0,.31) 21%, rgba(0,0,0,.56) 29%, rgba(0,0,0,.81) 37%, rgba(0,0,0,.96) 44%, #000 50%);
 }
 .hero-slide.on { transform: translateX(0); z-index: 2; }
 .hero-slide img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 50%; display: block; background: #efeae3; }
@@ -2041,8 +2041,7 @@ body { overflow-x: clip; }
   .hero p { font-size: 12px; line-height: 1.65; margin-bottom: 10px; }
   .hero .hero-cta { width: auto; gap: 6px; }
   .hero .hero-cta .btn { flex: none; padding: 7px 10px; font-size: 12.5px; }
-  .hero-visual {
-    width: 52%;
+  .hero-slide {
     -webkit-mask-image: linear-gradient(90deg, rgba(0,0,0,0) 0%, rgba(0,0,0,.08) 8%, rgba(0,0,0,.28) 18%, rgba(0,0,0,.62) 28%, rgba(0,0,0,.9) 38%, #000 46%);
     mask-image: linear-gradient(90deg, rgba(0,0,0,0) 0%, rgba(0,0,0,.08) 8%, rgba(0,0,0,.28) 18%, rgba(0,0,0,.62) 28%, rgba(0,0,0,.9) 38%, #000 46%);
   }
