@@ -918,6 +918,7 @@ textarea { resize: vertical; min-height: 70px; }
 .chip.topic.stray { background: #f7eee7; color: #9c4b30; border: 1px solid #e0d7cc; }
 .chip.topic.home { background: #e9f9ef; color: #1e7d43; border: 1px solid #bfe8cd; }
 .chip.topic.exotic { background: #f4f0ff; color: #5b4b8a; border: 1px solid #ddd3f5; }
+.chip.topic.other { background: #f1efec; color: #6b6259; border: 1px solid #ddd7cf; }
 .chip.adopt.stray { background: #e8f4fd; color: #1d6fa5; border: 1px solid #c3e0f7; }
 .chip.adopt.transfer { background: #faf4e4; color: #7d6235; border: 1px solid #e7decb; }
 .chip.topic:hover, .chip.adopt:hover { background: inherit; }
@@ -930,7 +931,7 @@ textarea { resize: vertical; min-height: 70px; }
 .topic-strip-head h3 { margin: 0 0 2px; font-size: 19px; }
 .topic-strip-head p { margin: 0; color: var(--muted); font-size: 13px; }
 .topic-strip-head .btn { margin-left: auto; white-space: nowrap; }
-.topic-strip-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.topic-strip-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
 .topic-mini { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: var(--radius); border: 1px solid var(--line); background: #fff; color: inherit; transition: transform .15s, box-shadow .15s, border-color .15s; }
 .topic-mini:hover { text-decoration: none; transform: translateY(-2px); box-shadow: var(--shadow-hover); }
 .topic-mini.stray:hover { border-color: #d3c0b1; }
@@ -1967,7 +1968,7 @@ body { overflow-x: clip; }
 
 /* ---------- 守护驿站：最左侧「全部」专题卡片 ---------- */
 @media (min-width: 901px) {
-  .topic-grid { grid-template-columns: minmax(0, .74fr) repeat(3, minmax(0, 1fr)); }
+  .topic-grid { grid-template-columns: minmax(0, .82fr) repeat(4, minmax(0, 1fr)); }
 }
 .topic-card-all {
   position: relative; overflow: hidden; min-height: 156px;
@@ -2051,3 +2052,49 @@ body { overflow-x: clip; }
 /* 「全部」专题卡片使用热门封面轮播时的选中态覆盖（白描边，与橙色纯色版一致） */
 .topic-card-all.has-img.on { border-color: #fff; box-shadow: 0 0 0 3px rgba(217,99,48,.32), var(--shadow-hover); }
 .topic-card-all.has-img .topic-n { color: #fff; background: rgba(0,0,0,.34); border-color: rgba(255,255,255,.32); }
+
+
+/* ---------- 守护驿站：新增「其他」专题卡片（无封面图，中性暖灰渐变 + 爪印水印） ---------- */
+.topic-card.other {
+  position: relative; overflow: hidden; min-height: 156px;
+  padding: 18px 20px; align-items: flex-end; border-color: transparent;
+  background: linear-gradient(135deg, #b9b0a4 0%, #948b7f 55%, #6f675e 100%);
+}
+.topic-card.other::after {
+  content: '🐾'; position: absolute; right: -12px; top: -10px; z-index: 0;
+  font-size: 100px; line-height: 1; opacity: .16; transform: rotate(-16deg); pointer-events: none;
+}
+.topic-card.other:hover { border-color: rgba(255,255,255,.5); }
+.topic-card.other.on { border-color: #fff; box-shadow: 0 0 0 3px rgba(126,116,104,.3), var(--shadow-hover); }
+.topic-card.other .topic-ico { display: none; }
+.topic-card.other .topic-main, .topic-card.other .topic-n { position: relative; z-index: 2; }
+.topic-card.other .topic-main b { color: #fff; font-size: 18px; text-shadow: 0 1px 4px rgba(0,0,0,.45); }
+.topic-card.other .topic-main em { color: #fdf3e7; text-shadow: 0 1px 3px rgba(0,0,0,.35); }
+.topic-card.other .topic-main > span { display: none; }
+.topic-card.other .topic-n {
+  align-self: flex-start; color: #fff; background: rgba(0,0,0,.26);
+  border: 1px solid rgba(255,255,255,.34); border-radius: 6px; padding: 2px 10px;
+}
+.topic-card.other .topic-reg { background: rgba(255,255,255,.94); color: var(--brand-dark); box-shadow: 0 3px 12px rgba(0,0,0,.22); }
+.topic-card.other .topic-reg:hover { background: #fff; color: var(--brand-dark); }
+/* 首页入口条 / 日记筛选里的「其他」配色 */
+.topic-mini.other:hover { border-color: #b9b0a4; }
+.topic-mini.other .topic-mini-ico { background: #efece7; }
+.upd-topic-btn.other.on { background: #7d756b; }
+
+/* 五个专题卡片同行（桌面端）：压缩内边距、数量徽标移到右上角，避免文字被挤窄 */
+@media (min-width: 901px) {
+  .topic-grid:not(.only-one) .topic-card { position: relative; padding: 14px 14px; }
+  .topic-grid:not(.only-one) .topic-card:not(.topic-card-all) .topic-n {
+    position: absolute; top: 10px; right: 10px; z-index: 3;
+    padding: 1px 8px; font-size: 11px;
+  }
+  .topic-grid:not(.only-one) .topic-card:not(.topic-card-all) .topic-main b { font-size: 17px; }
+  .topic-grid:not(.only-one) .topic-card:not(.topic-card-all) .topic-main em { font-size: 11.5px; }
+  .topic-grid:not(.only-one) .topic-card .topic-reg { margin-top: 6px; padding: 4px 10px; font-size: 12px; }
+  .topic-grid:not(.only-one) .topic-card-all { padding: 16px; }
+  .topic-grid:not(.only-one) .topic-card-all .topic-main b { font-size: 17px; }
+}
+@media (max-width: 640px) {
+  .topic-card.other { min-height: 140px; padding: 14px; }
+}

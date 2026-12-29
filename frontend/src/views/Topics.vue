@@ -49,7 +49,7 @@
         <span class="topic-main">
           <b>全部</b>
           <em>全部专题</em>
-          <span>街角守望 · 宠爱接力 · 异宠守护</span>
+          <span>街角守望 · 宠爱接力 · 异宠守护 · 其他</span>
         </span>
         <span class="topic-n">{{ allCount }} 只</span>
       </div>
@@ -151,7 +151,7 @@ const adoption = ref(pickAdoption(route.query.adoption_type))
 const tab = ref(pickTab(route.query.tab))
 const diaryTab = computed(() => (route.query.dtab === 'adopter' ? 'adopter' : 'center'))
 
-const counts = ref({ stray: 0, home: 0, exotic: 0 })
+const counts = ref({ stray: 0, home: 0, exotic: 0, other: 0 })
 const statusCounts = ref({ observed: 0, rescuing: 0, available: 0, adopted: 0 })
 const q = reactive({ keyword: '', type: '', status: STATUS_TILES.some((s) => s.key === route.query.status) ? String(route.query.status) : '', page: 1, pageSize: 12 })
 const list = ref([]), total = ref(0), loading = ref(true)

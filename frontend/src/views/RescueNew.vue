@@ -14,7 +14,7 @@
 
   <div v-else class="card rescue-card">
     <h2>救助登记</h2>
-    <p class="muted small">可为一只新的宠物建档并记录首次救助（街角守望 / 宠爱接力 / 异宠守护），或对已有动物补充一条救助记录。</p>
+    <p class="muted small">可为一只新的宠物建档并记录首次救助，系统会自动归入对应专题（街角守望 / 宠爱接力 / 异宠守护，识别不出时归入「其他」）；或对已有动物补充一条救助记录。</p>
     <p v-if="!auth.isLoggedIn" class="field-hint guest-notice">🔒 未登录也可以先填写登记信息；点击「提交登记」或上传照片时会提示先登录，登录后自动回到本页并保留已填内容。</p>
     <label>救助动作</label>
     <select v-model="f.action">
@@ -38,11 +38,6 @@
       <p class="field-hint">选择「其他（含异宠）」时，请写明具体是什么动物，方便救助机构按对应流程照料与审核。</p>
     </div>
     <div v-if="!f.animal_id">
-      <div class="rescue-topic-row">
-        <span class="rescue-topic-label">所属专题</span>
-        <span class="chip topic" :class="f.topic">{{ TOPICS[f.topic].ico }} {{ TOPICS[f.topic].label }}</span>
-        <span class="muted small">按你进入的专题自动归类，无需选择</span>
-      </div>
       <label>领养方式</label>
       <select v-model="f.adoption_type">
         <option value="stray">流浪领养（救助后开放领养，在线提交申请）</option>
@@ -84,12 +79,13 @@ import { ref, reactive, computed, onMounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { Animals, Rescue, Upload } from '@/api'
 import { useAuthStore } from '@/stores/auth'
-import { TOPICS, TOPIC_LIST, OTHER_TYPE_PRESETS } from '@/utils/topics'
+import { TOPIC_LIST, OTHER_TYPE_PRESETS, guessTopic } from '@/utils/topics'
 import LocationPicker from '@/components/LocationPicker.vue'
 import { toast } from '@/utils/toast'
 const router = useRouter()
 const route = useRoute()
-const queryTopic = () => (TOPIC_LIST.some((t) => t.key === route.query.topic) ? String(route.query.topic) : 'stray')
+// 只有从某个专题入口进入（?topic=xxx）才固定归到该专题；否则留空，提交时按内容自动识别
+const queryTopic = () => (TOPIC_LIST.some((t) => t.key === route.query.topic) ? String(route.query.topic) : '')
 const auth = useAuthStore()
 const f = reactive({ action: '发现', animal_id: '', name: '', type: 'cat', type_other: '', topic: queryTopic(), adoption_type: 'stray', transfer_contact: '',
   status: 'observed', found_location: '', latitude: null, longitude: null, description: '', image: '' })
@@ -144,7 +140,8 @@ function submit() {
     }
   } else Object.assign(payload, { name: f.name, type, status: f.status, found_location: f.found_location,
     latitude: f.latitude, longitude: f.longitude,
-    topic: f.topic, adoption_type: f.adoption_type, transfer_contact: f.adoption_type === 'transfer' ? f.transfer_contact : null })
+    topic: f.topic || guessTopic({ type, typeOther: f.type === 'other' ? f.type_other : '', name: f.name, desc: f.description, adoptionType: f.adoption_type }),
+    adoption_type: f.adoption_type, transfer_contact: f.adoption_type === 'transfer' ? f.transfer_contact : null })
   Rescue.create(payload).then(() => {
     try { sessionStorage.removeItem(DRAFT_KEY) } catch { /* 忽略 */ }
     toast('登记成功', 'ok')

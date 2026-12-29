@@ -22,6 +22,12 @@ export const TOPICS = {
     short: '守宫 / 卡皮 / 爬宠',
     desc: '守宫缺钙、卡皮巴拉、蜥蜴、鹦鹉等特别伙伴的救助与守护',
     examples: '守宫 · 卡皮巴拉 · 蜥蜴 · 鹦鹉'
+  },
+  other: {
+    key: 'other', label: '其他', ico: '🐾', cls: 'other',
+    short: '未归类救助',
+    desc: '暂时无法归入以上三类，或类别待确认的毛孩救助',
+    examples: '未识别 · 类别待确认'
   }
 }
 export const TOPIC_LIST = Object.values(TOPICS)
@@ -41,6 +47,25 @@ export const ADOPTION_TYPES = {
 export const ADOPTION_LIST = Object.values(ADOPTION_TYPES)
 
 export const topicLabel = (t) => TOPICS[t]?.label || '街角守望'
+
+// 未从专题入口进入登记页时，按表单内容自动识别所属专题；识别不出来归入「其他」
+const TOPIC_EXOTIC_RE = /(守宫|蜥蜴|蜥|变色龙|壁虎|蛇|龟|鳖|蛙|蜘蛛|蝎|蜈蚣|卡皮巴拉|水豚|蜜袋鼯|刺猬|貂|鱼|锦鲤|虾|蟹|鹦鹉|八哥|玄凤|虎皮|文鸟|鸽)/i
+const TOPIC_HOME_RE = /(兔|仓鼠|龙猫|豚鼠|荷兰猪|鸟|金丝雀|柯尔鸭|宠物猪|小香猪)/i
+const TOPIC_CATDOG_RE = /(猫|狗|犬|喵|汪)/i
+export function guessTopic({ type, typeOther, name, desc, adoptionType } = {}) {
+  const rawType = String(type || '')
+  const customType = [['cat', 'dog', 'other'].includes(rawType) ? '' : rawType, typeOther || ''].join(' ').trim()
+  const text = `${name || ''} ${customType} ${desc || ''}`.trim()
+  // 原主人转让 / 送养，多为家养宠物 → 宠爱接力
+  if (adoptionType === 'transfer') return 'home'
+  // 异宠关键词优先（守宫、蜥蜴、蛇、龟、鹦鹉、卡皮巴拉等）→ 异宠守护
+  if (TOPIC_EXOTIC_RE.test(customType) || (!['cat', 'dog'].includes(rawType) && TOPIC_EXOTIC_RE.test(text))) return 'exotic'
+  // 猫、狗或文字里明确提到猫狗 → 街角守望
+  if (rawType === 'cat' || rawType === 'dog' || TOPIC_CATDOG_RE.test(text)) return 'stray'
+  // 兔、鸟、仓鼠、龙猫等家养小宠 → 宠爱接力
+  if (TOPIC_HOME_RE.test(text)) return 'home'
+  return 'other'
+}
 export const adoptionLabel = (t) => ADOPTION_TYPES[t]?.label || '流浪领养'
 // 类型：cat / dog / other 为内置值；「其他」时允许把用户填写的具体类型（如 兔子、鹦鹉）直接存进 type
 export const animalTypeText = (t) => {

@@ -54,8 +54,8 @@ CREATE TABLE IF NOT EXISTS animals (
   created_by      INTEGER REFERENCES users(id),
   created_at      TEXT    NOT NULL DEFAULT (datetime('now','localtime')),
   updated_at      TEXT    NOT NULL DEFAULT (datetime('now','localtime')),
-  -- 救助专题：stray 流浪宠物 / home 家养宠物 / exotic 家养异宠
-  topic           TEXT    NOT NULL DEFAULT 'stray' CHECK (topic IN ('stray','home','exotic')),
+  -- 救助专题：stray 流浪宠物 / home 家养宠物 / exotic 家养异宠 / other 其他（自动识别不出时）
+  topic           TEXT    NOT NULL DEFAULT 'stray' CHECK (topic IN ('stray','home','exotic','other')),
   -- 领养方式：stray 流浪领养 / transfer 转让领养（主人无力抚养，转给他人）
   adoption_type   TEXT    NOT NULL DEFAULT 'stray' CHECK (adoption_type IN ('stray','transfer')),
   transfer_contact TEXT,                                    -- 转让领养联系人 / 电话（便于联系）
@@ -195,7 +195,7 @@ CREATE TABLE IF NOT EXISTS updates (
   rescue_status  TEXT,                                              -- 救助进展：隔离观察 / 治疗中 / 康复中 / 待领养
   health_info TEXT,                                                 -- 机构体检项 JSON：疫苗 / 感冒 / 整体健康 / 异常项
   topic       TEXT    NOT NULL DEFAULT 'stray'
-              CHECK (topic IN ('stray','home','exotic')),            -- 救助专题（与 animals.topic 对应）
+              CHECK (topic IN ('stray','home','exotic','other')),  -- 救助专题（与 animals.topic 对应）
   likes       INTEGER NOT NULL DEFAULT 0,
   created_at  TEXT    NOT NULL DEFAULT (datetime('now','localtime'))
 );

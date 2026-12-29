@@ -330,7 +330,23 @@ async function requireVerified(u: AuthUser, msg = '涉及宠物安全，请先�
 // ---------------------------------------------------------------------------
 // 业务常量
 // ---------------------------------------------------------------------------
-const TOPICS = ['stray', 'home', 'exotic']
+const TOPICS = ['stray', 'home', 'exotic', 'other']
+// 未从专题入口进入时，按登记内容自动识别所属专题；识别不出来归入「其他」
+const TOPIC_EXOTIC_RE = /(守宫|蜥蜴|蜥|变色龙|壁虎|蛇|龟|鳖|蛙|蜘蛛|蝎|蜈蚣|卡皮巴拉|水豚|蜜袋鼯|刺猬|貂|鱼|锦鲤|虾|蟹|鹦鹉|八哥|玄凤|虎皮|文鸟|鸽)/i
+const TOPIC_HOME_RE = /(兔|仓鼠|龙猫|豚鼠|荷兰猪|鸟|金丝雀|柯尔鸭|宠物猪|小香猪)/i
+const TOPIC_CATDOG_RE = /(猫|狗|犬|喵|汪)/i
+function detectTopic(b: Record<string, unknown>): string {
+  const given = typeof b.topic === 'string' ? b.topic : ''
+  if (TOPICS.includes(given)) return given
+  const rawType = String(b.type || '')
+  const customType = [['cat', 'dog', 'other'].includes(rawType) ? '' : rawType, b.type_other || ''].join(' ').trim()
+  const text = `${b.name || ''} ${customType} ${b.description || ''}`.trim()
+  if (b.adoption_type === 'transfer') return 'home'
+  if (TOPIC_EXOTIC_RE.test(customType) || (!['cat', 'dog'].includes(rawType) && TOPIC_EXOTIC_RE.test(text))) return 'exotic'
+  if (rawType === 'cat' || rawType === 'dog' || TOPIC_CATDOG_RE.test(text)) return 'stray'
+  if (TOPIC_HOME_RE.test(text)) return 'home'
+  return 'other'
+}
 const ADOPTION_TYPES = ['stray', 'transfer']
 const RESCUE_STATUS = ['接回救助', '隔离观察', '治疗中', '康复中', '待领养', '已领养']
 const CATEGORIES = ['猫咪', '狗狗', '兔子', '鸟类', '爬宠', '其他']
@@ -616,7 +632,7 @@ async function handleAnimalCreate(ctx: Ctx) {
   const { name, type, status, found_location, latitude: lat, longitude: lng, found_at, description, health_note, vaccinated, neutered, cover_image,
     topic, adoption_type, transfer_contact } = b
   if (!name || !type) throw new HttpError(422, '名称和类型必填')
-  const tp = TOPICS.includes(topic) ? topic : 'stray'
+  const tp = detectTopic(b)
   const at = ADOPTION_TYPES.includes(adoption_type) ? adoption_type : 'stray'
   const [row] = await dbInsert('animals', {
     name: String(name), type: String(type), status: status || 'observed',
@@ -1905,7 +1921,7 @@ async function handleRescueCreate(ctx: Ctx) {
     }
   } else {
     if (!b.name || !b.type) throw new HttpError(422, '新建动物需填名称和类型')
-    const tp = TOPICS.includes(b.topic) ? b.topic : 'stray'
+    const tp = detectTopic(b)
     const at = ADOPTION_TYPES.includes(b.adoption_type) ? b.adoption_type : 'stray'
     const contact = at === 'transfer' ? (String(b.transfer_contact || '').trim().slice(0, 80) || null) : null
     const [a] = await dbInsert('animals', {
