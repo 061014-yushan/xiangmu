@@ -156,11 +156,11 @@
           <div class="addf-search">
             <input
               v-model.trim="searchId" type="text" inputmode="numeric" maxlength="10"
-              placeholder="输入对方的毛孩号（纯数字）" @keydown.enter="doSearch"
+              placeholder="输入对方的毛孩号（14 位数字）" @keydown.enter="doSearch"
             />
             <button type="button" class="btn" :disabled="searching" @click="doSearch">{{ searching ? '搜索中…' : '搜索' }}</button>
           </div>
-          <p class="muted small addf-tip">毛孩号是每位用户在平台的唯一编号，可以在对方主页昵称下方看到。</p>
+          <p class="muted small addf-tip">毛孩号由「注册年份 + 10 位注册序号」组成（共 14 位数字），可在对方主页昵称下方看到。</p>
           <div v-if="searchDone && !searchResult" class="addf-empty">没有找到毛孩号为 {{ lastSearchId }} 的用户，检查一下号码是否正确吧</div>
           <div v-if="searchResult" class="addf-user">
             <span class="avatar addf-avatar">
@@ -173,7 +173,7 @@
                 <span class="chip">{{ ROLE[searchResult.user.role] || searchResult.user.role }}</span>
                 <span v-if="searchResult.user.verified" class="badge-verified">✓ 已实名</span>
               </div>
-              <div class="muted small addf-user-sub">毛孩号：{{ searchResult.user.id }}<template v-if="searchResult.user.bio"> · {{ searchResult.user.bio }}</template></div>
+              <div class="muted small addf-user-sub">毛孩号：{{ searchResult.user.pet_no || '—' }}<template v-if="searchResult.user.bio"> · {{ searchResult.user.bio }}</template></div>
             </div>
             <div class="addf-user-act">
               <span v-if="searchResult.follow?.mutual" class="addf-state ok">✅ 已是好友</span>
@@ -193,7 +193,7 @@
           </div>
           <div class="addf-me">
             <b>{{ auth.user?.name || '我' }}</b>
-            <span class="muted small">毛孩号：{{ myId }}</span>
+            <span class="muted small">毛孩号：{{ myPetNo || '—' }}</span>
           </div>
           <p class="muted small addf-qr-tip">朋友用微信或浏览器扫码，会打开你的主页并可以直接加你为好友</p>
           <div class="addf-qr-acts">
@@ -460,6 +460,7 @@ const searchDone = ref(false)
 const searchResult = ref(null)
 const addBusyId = ref(0)
 const qrDataUrl = ref('')
+const myPetNo = computed(() => auth.user?.pet_no || '')
 
 // 邀请链接：打开对方主页并带 ?add=1，落地后弹出「加为好友」确认窗
 const inviteLink = computed(() => {
@@ -470,13 +471,15 @@ const inviteLink = computed(() => {
   return `${location.origin}${prefix}users/${id}?add=1`
 })
 
-function openAddFriend() {
+async function openAddFriend() {
   showAdd.value = true
   addTab.value = 'search'
   searchId.value = ''
   lastSearchId.value = ''
   searchDone.value = false
   searchResult.value = null
+  // 老登录态里可能还没有毛孩号，打开弹窗时顺手刷新一次个人资料
+  if (!auth.user?.pet_no) { try { await auth.me() } catch { /* 忽略，二维码/链接依然可用 */ } }
 }
 
 function closeAdd() {
@@ -503,8 +506,8 @@ async function ensureQr() {
 async function doSearch() {
   if (searching.value) return
   const id = String(searchId.value || '').trim()
-  if (!/^\d+$/.test(id) || Number(id) <= 0) return toast('请输入正确的毛孩号（纯数字）')
-  if (Number(id) === myId.value) return toast('这是你自己的毛孩号，把二维码或邀请链接分享给朋友吧')
+  if (!/^\d{14}$/.test(id)) return toast('请输入 14 位毛孩号（年份 + 10 位序号）')
+  if (myPetNo.value && id === myPetNo.value) return toast('这是你自己的毛孩号，把二维码或邀请链接分享给朋友吧')
   searching.value = true
   searchResult.value = null
   searchDone.value = false

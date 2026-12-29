@@ -159,7 +159,9 @@ async function restFetch(table: string, query: Query, init: RequestInit = {}): P
   if (!res.ok) {
     const text = await res.text().catch(() => '')
     console.error(`[db] ${init.method || 'GET'} ${table} -> ${res.status} ${text.slice(0, 400)}`)
-    throw new HttpError(500, '服务器错误')
+    let pgCode = '', pgMessage = ''
+    try { const j = JSON.parse(text); pgCode = String(j.code || ''); pgMessage = String(j.message || '') } catch { /* ignore */ }
+    throw new HttpError(500, '服务器错误', { pgCode, pgMessage })
   }
   return res
 }
@@ -199,12 +201,28 @@ async function dbDelete(table: string, query: Query): Promise<void> {
   await restFetch(table, query, { method: 'DELETE', headers: restHeaders({ Prefer: 'return=minimal' }) })
 }
 
+// 调用数据库 RPC 函数（如 next_pet_no）
+async function rpcCall<T = any>(fn: string, args: Record<string, unknown> = {}): Promise<T> {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${fn}`, {
+    method: 'POST',
+    headers: restHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify(args)
+  })
+  if (!res.ok) {
+    const text = await res.text().catch(() => '')
+    console.error(`[rpc] ${fn} -> ${res.status} ${text.slice(0, 300)}`)
+    throw new HttpError(500, '服务器错误')
+  }
+  const text = await res.text().catch(() => '')
+  return (text ? JSON.parse(text) : null) as T
+}
+
 const inList = (ids: Array<number | string>) => `in.(${ids.join(',')})`
 
 async function getUsersByIds(ids: Array<number | null | undefined>): Promise<Map<number, any>> {
   const uniq = [...new Set(ids.filter((x): x is number => x !== null && x !== undefined && !Number.isNaN(Number(x))).map(Number))]
   if (!uniq.length) return new Map()
-  const rows = await dbSelect('users', { select: 'id,username,name,phone,role,verified,org_verified,org_name', id: inList(uniq) })
+  const rows = await dbSelect('users', { select: 'id,username,name,phone,role,verified,org_verified,org_name,pet_no', id: inList(uniq) })
   return new Map(rows.map((r) => [Number(r.id), r]))
 }
 // 公开资料（不含手机号等隐私字段）
@@ -212,14 +230,14 @@ async function getPublicUsersByIds(ids: Array<number | null | undefined>): Promi
   const uniq = [...new Set(ids.filter((x): x is number => x !== null && x !== undefined && !Number.isNaN(Number(x))).map(Number))]
   if (!uniq.length) return new Map()
   const rows = await dbSelect('users', {
-    select: 'id,name,avatar,bio,role,verified,org_verified,org_name,created_at,disabled', id: inList(uniq)
+    select: 'id,name,avatar,bio,role,verified,org_verified,org_name,pet_no,created_at,disabled', id: inList(uniq)
   })
   const list = rows.map((r) => ({ ...r, verified: !!r.verified, org_verified: !!r.org_verified }))
   return new Map(list.map((r) => [Number(r.id), r]))
 }
 async function getPublicUser(id: number): Promise<any | null> {
   const rows = await dbSelect('users', {
-    select: 'id,name,role,verified,org_verified,org_name,followers_public,created_at,disabled', id: `eq.${id}`, limit: 1
+    select: 'id,name,role,verified,org_verified,org_name,pet_no,followers_public,created_at,disabled', id: `eq.${id}`, limit: 1
   })
   const u = rows[0]
   if (!u || u.disabled) return null
@@ -362,6 +380,25 @@ function handleRoot() {
 }
 
 // ---------------------------------- 认证 ----------------------------------
+// 毛孩号 = 注册年份(4 位) + 全局注册序号(10 位，不足前面补 0)，例如 20260000000001
+// 序号 = 该用户是平台第几个注册的（按注册先后递增，删除用户后不复用）
+async function nextPetNo(): Promise<string> {
+  // 优先用数据库序列（删除用户后序号也不复用，保证序号就是第几个注册的）
+  try {
+    const v = await rpcCall<string | string[]>('next_pet_no')
+    const no = Array.isArray(v) ? v[0] : v
+    if (typeof no === 'string' && /^\d{14}$/.test(no)) return no
+  } catch { /* 数据库未建序列时退回按现有最大值顺延 */ }
+  const rows = await dbSelect('users', { select: 'pet_no', pet_no: 'not.is.null', order: 'pet_no.desc', limit: 1 })
+  const last = String(rows[0]?.pet_no || '')
+  let seq = 0
+  if (/^\d{14}$/.test(last)) seq = parseInt(last.slice(4), 10) || 0
+  else seq = await dbCount('users', {})
+  // 按北京时间取年份
+  const year = new Date(Date.now() + 8 * 3600 * 1000).getUTCFullYear()
+  return `${year}${String(seq + 1).padStart(10, '0')}`
+}
+
 async function handleRegister(ctx: Ctx) {
   const { username, password, name, phone, role, realName, idCard } = (await ctx.body()) || {}
   if (!username || !password || !name) throw new HttpError(422, '用户名 / 密码 / 姓名必填')
@@ -389,17 +426,32 @@ async function handleRegister(ctx: Ctx) {
   const finalRealName = verifiedUser ? verifiedUser.real_name : (rn || null)
   const verified = hasIdentity ? 1 : 0
 
-  const [user] = await dbInsert('users', {
-    username: uname,
-    password_hash: bcrypt.hashSync(String(password), 10),
-    name: String(name),
-    role: r,
-    phone: ph,
-    real_name: finalRealName,
-    id_card: ic || null,
-    verified,
-    verified_at: verified ? now() : null
-  }, 'id,username,name,role,verified,org_verified,org_name')
+  let petNo = await nextPetNo()
+  let user: any = null
+  for (let attempt = 0; attempt < 5 && !user; attempt++) {
+    try {
+      const [row] = await dbInsert('users', {
+        username: uname,
+        password_hash: bcrypt.hashSync(String(password), 10),
+        name: String(name),
+        role: r,
+        phone: ph,
+        real_name: finalRealName,
+        id_card: ic || null,
+        verified,
+        verified_at: verified ? now() : null,
+        pet_no: petNo
+      }, 'id,username,name,role,verified,org_verified,org_name,pet_no')
+      user = row
+    } catch (e: any) {
+      // 并发注册时序号可能撞车：唯一索引冲突则顺延到下一个序号重试
+      const pgCode = String(e?.extra?.pgCode || '')
+      const pgMessage = String(e?.extra?.pgMessage || '')
+      if (pgCode !== '23505' && !/duplicate|unique/i.test(pgMessage)) throw e
+      petNo = await nextPetNo()
+    }
+  }
+  if (!user) throw new HttpError(500, '注册人数较多，请稍后重试')
   user.verified = !!user.verified
   user.org_verified = !!user.org_verified
   user.avatar = null
@@ -419,6 +471,7 @@ async function handleLogin(ctx: Ctx) {
     id: u.id, username: u.username, name: u.name, role: u.role,
     verified: !!u.verified, org_verified: !!u.org_verified, org_name: u.org_name || null,
     avatar: u.avatar || null, bio: u.bio || null, cover: u.cover || null,
+    pet_no: u.pet_no || null,
     followers_public: u.followers_public !== 0
   }
   const token = await signToken({ id: Number(u.id), username: u.username, role: u.role })
@@ -428,7 +481,7 @@ async function handleLogin(ctx: Ctx) {
 async function handleMe(ctx: Ctx) {
   const u = await requireAuth(ctx.req)
   const rows = await dbSelect('users', {
-    select: 'id,username,name,avatar,bio,cover,followers_public,role,phone,verified,verified_at,org_verified,org_name', id: `eq.${u.id}`, limit: 1
+    select: 'id,username,name,avatar,bio,cover,followers_public,role,phone,verified,verified_at,org_verified,org_name,pet_no', id: `eq.${u.id}`, limit: 1
   })
   if (!rows[0]) throw new HttpError(401, '用户不存在')
   const row = rows[0]
@@ -1270,12 +1323,16 @@ async function handleActivityLike(ctx: Ctx) {
 
 // ---------------------------------- 用户 ----------------------------------
 async function handleUserProfile(ctx: Ctx) {
-  const id = parseInt(ctx.params.id)
+  const raw = String(ctx.params.id || '').trim()
   const me = await optionalAuth(ctx.req)
+  // 支持用内部 id 或毛孩号（注册年份 4 位 + 10 位序号，共 14 位）访问主页
+  const byPetNo = raw.length > 10
   const uRow = (await dbSelect('users', {
-    select: 'id,name,avatar,bio,cover,followers_public,role,verified,org_verified,org_name,created_at', id: `eq.${id}`, limit: 1
+    select: 'id,name,avatar,bio,cover,pet_no,followers_public,role,verified,org_verified,org_name,created_at',
+    ...(byPetNo ? { pet_no: `eq.${raw}` } : { id: `eq.${parseInt(raw)}` }), limit: 1
   }))[0]
   if (!uRow) throw new HttpError(404, '用户不存在')
+  const id = Number(uRow.id)
   uRow.verified = !!uRow.verified
   uRow.org_verified = !!uRow.org_verified
   uRow.followers_public = uRow.followers_public !== 0
@@ -1330,7 +1387,7 @@ async function handleUserList(ctx: Ctx) {
   }
   const total = await dbCount('users', where)
   const list = await dbSelect('users', {
-    ...where, select: 'id,username,name,avatar,bio,role,phone,disabled,created_at', order: 'id.desc', limit: ps, offset: (p - 1) * ps
+    ...where, select: 'id,username,name,avatar,bio,role,phone,disabled,created_at,pet_no', order: 'id.desc', limit: ps, offset: (p - 1) * ps
   })
   return ok({ list, total, page: p, pageSize: ps })
 }
@@ -1388,7 +1445,7 @@ async function handleMyProfileUpdate(ctx: Ctx) {
   }
   if (Object.keys(patch).length) await dbUpdate('users', { id: `eq.${u.id}` }, patch, 'id')
   const row = (await dbSelect('users', {
-    select: 'id,username,name,avatar,bio,cover,followers_public,role,phone,verified,org_verified,org_name', id: `eq.${u.id}`, limit: 1
+    select: 'id,username,name,avatar,bio,cover,followers_public,role,phone,verified,org_verified,org_name,pet_no', id: `eq.${u.id}`, limit: 1
   }))[0]
   if (!row) throw new HttpError(401, '用户不存在')
   row.verified = !!row.verified

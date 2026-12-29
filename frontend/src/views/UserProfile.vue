@@ -21,7 +21,7 @@
             <span v-if="d.user.verified" class="badge-verified">✓ 已实名</span>
             <span v-if="d.user.org_verified" class="badge-org" :title="d.user.org_name">🏥 {{ d.user.org_name || '认证机构' }}</span>
           </div>
-          <p class="prof-meta muted small">毛孩号：{{ route.params.id }} · {{ fmtDate(d.user.created_at) }} 加入毛孩之家</p>
+          <p class="prof-meta muted small">毛孩号：{{ d.user.pet_no || route.params.id }} · {{ fmtDate(d.user.created_at) }} 加入毛孩之家</p>
         </div>
       </div>
 
@@ -1006,7 +1006,12 @@ async function load() {
   ilist.value = []
   itotal.value = 0
   try {
-    d.value = (await Profiles.get(route.params.id)).data
+    const data = (await Profiles.get(route.params.id)).data
+    d.value = data
+    // 支持用毛孩号访问：拿到真实用户后规范化为 /users/:id，后续关注/私信等接口统一用内部 id
+    if (String(data.user.id) !== String(route.params.id)) {
+      router.replace({ path: `/users/${data.user.id}`, query: { ...route.query } })
+    }
     if (!isMe.value && itab.value === 'views') itab.value = 'favorites'
     loadInteractions(true)
     if (!isMe.value && route.query.add === '1') addPromptOpen.value = true

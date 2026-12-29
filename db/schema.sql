@@ -24,6 +24,7 @@ CREATE TABLE IF NOT EXISTS users (
   avatar        TEXT,                                       -- 主页头像（/uploads/xxx）
   bio           TEXT,                                       -- 个性签名
   cover         TEXT,                                       -- 个人主页背景图（/uploads/xxx，空则用系统默认背景）
+  pet_no        TEXT UNIQUE,                                -- 毛孩号：注册年份(4位)+全局注册序号(10位补0)，如 20260000000001
   followers_public INTEGER NOT NULL DEFAULT 1
                 CHECK (followers_public IN (0,1)),          -- 关注者是否对外开放（1 公开 / 0 仅自己可见）
   disabled      INTEGER NOT NULL DEFAULT 0
