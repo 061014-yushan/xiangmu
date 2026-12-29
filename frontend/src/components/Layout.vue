@@ -86,10 +86,11 @@ function navOn(p) {
 }
 function logout() { auth.logout(); router.push('/') }
 
-// 统一返回：有上一页记录就返回上一页，直接打开深链时回首页
+// 统一返回：有站内上一页记录就返回上一页（可一直逐级返回到首页）；直接打开深链时回首页
 function goBack() {
+  // 注意：vue-router 写的 history.state.back 是不带 base 的站内路径（如 /topics?topic=stray）
   const back = window.history.state?.back
-  if (back && String(back).startsWith(import.meta.env.BASE_URL || '/')) router.back()
+  if (typeof back === 'string' && back.startsWith('/')) router.back()
   else router.push('/')
 }
 const PAGE_TITLES = {
