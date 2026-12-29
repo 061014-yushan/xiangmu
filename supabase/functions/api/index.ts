@@ -351,7 +351,7 @@ interface Ctx {
 function handleRoot() {
   return ok({
     name: '毛孩之家 · 社区宠物救助与领养平台 API',
-    version: '2.1.2',
+    version: '2.1.3',
     time: now(),
     storageBucket: STORAGE_BUCKET,
     endpoints: ['/health', '/animals', '/animals/meta/summary', '/applications/mine', '/followups', '/stats/overview',
@@ -834,11 +834,22 @@ async function commentsOf(postId: number, meId: number | null = null) {
   })
   const umap = await getUsersByIds(rows.map((c) => c.author_id))
   let likedSet = new Set<number>()
+  let dislikedSet = new Set<number>()
   if (meId && rows.length) {
-    const mine = await dbSelect('comment_likes', { select: 'comment_id', user_id: `eq.${meId}`, comment_id: inList(rows.map((c) => c.id)) })
+    const ids = inList(rows.map((c) => c.id))
+    const [mine, dislikeRows] = await Promise.all([
+      dbSelect('comment_likes', { select: 'comment_id', user_id: `eq.${meId}`, comment_id: ids }),
+      dbSelect('comment_dislikes', { select: 'comment_id', user_id: `eq.${meId}`, comment_id: ids })
+    ])
     likedSet = new Set(mine.map((r: any) => Number(r.comment_id)))
+    dislikedSet = new Set(dislikeRows.map((r: any) => Number(r.comment_id)))
   }
-  const list = rows.map((c) => ({ ...c, author_name: umap.get(Number(c.author_id))?.name ?? null, liked: likedSet.has(Number(c.id)) }))
+  const list = rows.map((c) => ({
+    ...c,
+    author_name: umap.get(Number(c.author_id))?.name ?? null,
+    liked: likedSet.has(Number(c.id)),
+    disliked: dislikedSet.has(Number(c.id))
+  }))
   return list.sort((a, b) => hotScore(b) - hotScore(a) || Number(b.id) - Number(a.id))
 }
 
@@ -1056,10 +1067,37 @@ async function handleCommunityCommentLike(ctx: Ctx) {
     likes = Math.max(0, likes - 1)
   } else {
     await dbInsert('comment_likes', { comment_id: cid, user_id: u.id })
+    // 点赞与「不感兴趣」互斥：点赞时自动取消不感兴趣
+    await dbDelete('comment_dislikes', { comment_id: `eq.${cid}`, user_id: `eq.${u.id}` })
     likes = likes + 1
   }
   await dbUpdate('post_comments', { id: `eq.${cid}` }, { likes }, 'id')
-  return ok({ likes, liked: !exist })
+  const disliked = (await dbCount('comment_dislikes', { comment_id: `eq.${cid}`, user_id: `eq.${u.id}` })) > 0
+  return ok({ likes, liked: !exist, disliked })
+}
+
+// 评论「不感兴趣」/ 取消（点一下切换；不感兴趣会同时取消点赞）
+async function handleCommunityCommentDislike(ctx: Ctx) {
+  const u = await requireAuth(ctx.req)
+  const postId = parseInt(ctx.params.id)
+  const cid = parseInt(ctx.params.cid)
+  const c = (await dbSelect('post_comments', { select: 'id,post_id,likes', id: `eq.${cid}`, limit: 1 }))[0]
+  if (!c || Number(c.post_id) !== postId) throw new HttpError(404, '评论不存在')
+  const exist = (await dbCount('comment_dislikes', { comment_id: `eq.${cid}`, user_id: `eq.${u.id}` })) > 0
+  let likes = Number(c.likes || 0)
+  if (exist) {
+    await dbDelete('comment_dislikes', { comment_id: `eq.${cid}`, user_id: `eq.${u.id}` })
+  } else {
+    await dbInsert('comment_dislikes', { comment_id: cid, user_id: u.id, created_at: now() })
+    const hadLike = (await dbCount('comment_likes', { comment_id: `eq.${cid}`, user_id: `eq.${u.id}` })) > 0
+    if (hadLike) {
+      await dbDelete('comment_likes', { comment_id: `eq.${cid}`, user_id: `eq.${u.id}` })
+      likes = Math.max(0, likes - 1)
+      await dbUpdate('post_comments', { id: `eq.${cid}` }, { likes }, 'id')
+    }
+  }
+  const liked = (await dbCount('comment_likes', { comment_id: `eq.${cid}`, user_id: `eq.${u.id}` })) > 0
+  return ok({ likes, liked, disliked: !exist })
 }
 
 async function handleCommunityCommentDelete(ctx: Ctx) {
@@ -1070,6 +1108,7 @@ async function handleCommunityCommentDelete(ctx: Ctx) {
   if (!c || Number(c.post_id) !== postId) throw new HttpError(404, '评论不存在')
   if (Number(c.author_id) !== u.id) throw new HttpError(403, '只能删除自己的评论')
   await dbDelete('comment_likes', { comment_id: `eq.${cid}` })
+  await dbDelete('comment_dislikes', { comment_id: `eq.${cid}` })
   await dbDelete('post_comments', { id: `eq.${cid}` })
   return ok({ comments: await commentsOf(postId, u.id) }, '已删除')
 }
@@ -1961,6 +2000,7 @@ const ROUTES: Array<{ method: string; re: RegExp; handler: Handler }> = [
   { method: 'POST', re: /^\/community\/posts\/(?<id>\d+)\/favorite$/, handler: handleCommunityPostFavorite },
   { method: 'POST', re: /^\/community\/posts\/(?<id>\d+)\/comments$/, handler: handleCommunityCommentCreate },
   { method: 'POST', re: /^\/community\/posts\/(?<id>\d+)\/comments\/(?<cid>\d+)\/like$/, handler: handleCommunityCommentLike },
+  { method: 'POST', re: /^\/community\/posts\/(?<id>\d+)\/comments\/(?<cid>\d+)\/dislike$/, handler: handleCommunityCommentDislike },
   { method: 'DELETE', re: /^\/community\/posts\/(?<id>\d+)\/comments\/(?<cid>\d+)$/, handler: handleCommunityCommentDelete },
 
   { method: 'GET', re: /^\/updates$/, handler: handleUpdateList },

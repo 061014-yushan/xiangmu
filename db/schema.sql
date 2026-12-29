@@ -149,6 +149,14 @@ CREATE TABLE IF NOT EXISTS comment_likes (
   PRIMARY KEY (comment_id, user_id)
 );
 
+-- 评论「不感兴趣」明细（一人一次，可取消；不感兴趣的评论在本人视角下折叠显示）
+CREATE TABLE IF NOT EXISTS comment_dislikes (
+  comment_id INTEGER NOT NULL REFERENCES post_comments(id) ON DELETE CASCADE,
+  user_id    INTEGER NOT NULL REFERENCES users(id),
+  created_at TEXT    NOT NULL DEFAULT (datetime('now','localtime')),
+  PRIMARY KEY (comment_id, user_id)
+);
+
 -- 帖子收藏 / 点赞明细 / 浏览记录（一人一条，可取消收藏或点赞；浏览保留最近一次）
 CREATE TABLE IF NOT EXISTS post_favorites (
   user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,

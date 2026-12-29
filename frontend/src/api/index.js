@@ -54,6 +54,7 @@ export const Community = {
   favorite: (id) => api.post(`/api/community/posts/${id}/favorite`),
   comment: (id, data) => api.post(`/api/community/posts/${id}/comments`, data),
   likeComment: (id, cid) => api.post(`/api/community/posts/${id}/comments/${cid}/like`),
+  dislikeComment: (id, cid) => api.post(`/api/community/posts/${id}/comments/${cid}/dislike`),
   delComment: (id, cid) => api.delete(`/api/community/posts/${id}/comments/${cid}`)
 }
 

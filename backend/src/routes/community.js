@@ -85,7 +85,11 @@ function sortComments(rows) {
 function commentsOf(postId, viewerId) {
   const rows = db.prepare(`${COMMENT_SELECT} WHERE c.post_id=? ORDER BY c.created_at DESC, c.id DESC LIMIT 100`).all(postId)
   const likedStmt = viewerId ? db.prepare('SELECT 1 AS x FROM comment_likes WHERE comment_id=? AND user_id=?') : null
-  for (const r of rows) r.liked = likedStmt ? !!likedStmt.get(r.id, viewerId) : false
+  const dislikedStmt = viewerId ? db.prepare('SELECT 1 AS x FROM comment_dislikes WHERE comment_id=? AND user_id=?') : null
+  for (const r of rows) {
+    r.liked = likedStmt ? !!likedStmt.get(r.id, viewerId) : false
+    r.disliked = dislikedStmt ? !!dislikedStmt.get(r.id, viewerId) : false
+  }
   return sortComments(rows)
 }
 
@@ -224,20 +228,44 @@ router.post('/community/posts/:id/comments', authRequired, verifiedRequired('涉
   res.json({ code: 0, message: 'ok', data: { comment, comments: commentsOf(post.id, req.user.id) } })
 })
 
-// 7. 评论点赞 / 取消点赞（一人一赞，登录即可）
+// 7. 评论点赞 / 取消点赞（一人一赞，登录即可；点赞会同时取消「不感兴趣」）
 router.post('/community/posts/:id/comments/:cid/like', authRequired, (req, res) => {
   const c = db.prepare('SELECT id, post_id, likes FROM post_comments WHERE id=?').get(req.params.cid)
   if (!c || c.post_id !== Number(req.params.id)) return res.status(404).json({ code: 404, message: '评论不存在' })
   const exist = db.prepare('SELECT 1 FROM comment_likes WHERE comment_id=? AND user_id=?').get(c.id, req.user.id)
+  let likes = Number(c.likes || 0)
   if (exist) {
     db.prepare('DELETE FROM comment_likes WHERE comment_id=? AND user_id=?').run(c.id, req.user.id)
-    db.prepare('UPDATE post_comments SET likes=MAX(0, likes-1) WHERE id=?').run(c.id)
+    likes = Math.max(0, likes - 1)
   } else {
     db.prepare('INSERT OR IGNORE INTO comment_likes(comment_id,user_id) VALUES(?,?)').run(c.id, req.user.id)
-    db.prepare('UPDATE post_comments SET likes=likes+1 WHERE id=?').run(c.id)
+    db.prepare('DELETE FROM comment_dislikes WHERE comment_id=? AND user_id=?').run(c.id, req.user.id)
+    likes = likes + 1
   }
-  const row = db.prepare('SELECT likes FROM post_comments WHERE id=?').get(c.id)
-  res.json({ code: 0, message: 'ok', data: { likes: row.likes, liked: !exist } })
+  db.prepare('UPDATE post_comments SET likes=? WHERE id=?').run(likes, c.id)
+  const disliked = !!db.prepare('SELECT 1 FROM comment_dislikes WHERE comment_id=? AND user_id=?').get(c.id, req.user.id)
+  res.json({ code: 0, message: 'ok', data: { likes, liked: !exist, disliked } })
+})
+
+// 7.1 评论「不感兴趣」/ 取消（一人一次，登录即可；不感兴趣会同时取消点赞）
+router.post('/community/posts/:id/comments/:cid/dislike', authRequired, (req, res) => {
+  const c = db.prepare('SELECT id, post_id, likes FROM post_comments WHERE id=?').get(req.params.cid)
+  if (!c || c.post_id !== Number(req.params.id)) return res.status(404).json({ code: 404, message: '评论不存在' })
+  const exist = db.prepare('SELECT 1 FROM comment_dislikes WHERE comment_id=? AND user_id=?').get(c.id, req.user.id)
+  let likes = Number(c.likes || 0)
+  if (exist) {
+    db.prepare('DELETE FROM comment_dislikes WHERE comment_id=? AND user_id=?').run(c.id, req.user.id)
+  } else {
+    db.prepare('INSERT OR IGNORE INTO comment_dislikes(comment_id,user_id) VALUES(?,?)').run(c.id, req.user.id)
+    const hadLike = db.prepare('SELECT 1 FROM comment_likes WHERE comment_id=? AND user_id=?').get(c.id, req.user.id)
+    if (hadLike) {
+      db.prepare('DELETE FROM comment_likes WHERE comment_id=? AND user_id=?').run(c.id, req.user.id)
+      likes = Math.max(0, likes - 1)
+      db.prepare('UPDATE post_comments SET likes=? WHERE id=?').run(likes, c.id)
+    }
+  }
+  const liked = !!db.prepare('SELECT 1 FROM comment_likes WHERE comment_id=? AND user_id=?').get(c.id, req.user.id)
+  res.json({ code: 0, message: 'ok', data: { likes, liked, disliked: !exist } })
 })
 
 // 8. 删除自己的评论（只有作者本人可删）
@@ -245,6 +273,8 @@ router.delete('/community/posts/:id/comments/:cid', authRequired, (req, res) => 
   const c = db.prepare('SELECT id, post_id, author_id FROM post_comments WHERE id=?').get(req.params.cid)
   if (!c || c.post_id !== Number(req.params.id)) return res.status(404).json({ code: 404, message: '评论不存在' })
   if (c.author_id !== req.user.id) return res.status(403).json({ code: 403, message: '只能删除自己的评论' })
+  db.prepare('DELETE FROM comment_likes WHERE comment_id=?').run(c.id)
+  db.prepare('DELETE FROM comment_dislikes WHERE comment_id=?').run(c.id)
   db.prepare('DELETE FROM post_comments WHERE id=?').run(c.id)
   res.json({ code: 0, message: '已删除', data: { comments: commentsOf(c.post_id, req.user.id) } })
 })

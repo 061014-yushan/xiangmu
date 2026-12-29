@@ -56,22 +56,34 @@
       </div>
 
       <div class="comments pd-clist">
-        <div v-for="(c, ci) in comments" :key="c.id" class="comment" :class="{ 'c-hot': ci === 0 && c.likes > 0 }">
+        <div v-for="(c, ci) in comments" :key="c.id" class="comment" :class="{ 'c-hot': ci === 0 && c.likes > 0 && !isFolded(c), 'c-folded': isFolded(c) }">
           <span class="avatar">{{ (c.author_name || '?').slice(0, 1) }}</span>
           <div class="c-main">
             <div class="c-name">
               <router-link :to="'/users/' + c.author_id" class="prof-author c-author">{{ c.author_name }}</router-link>
-              <span v-if="auth.user && auth.user.id === c.author_id" class="c-mine">我</span>
-              <span v-if="ci === 0 && c.likes > 0" class="c-hot-tag">🔥 热门</span>
-              <span v-else-if="isFresh(c)" class="c-new-tag">新</span>
+              <span v-if="isMine(c)" class="c-mine">我</span>
+              <template v-if="!isFolded(c)">
+                <span v-if="ci === 0 && c.likes > 0" class="c-hot-tag">🔥 热门</span>
+                <span v-else-if="isFresh(c)" class="c-new-tag">新</span>
+              </template>
               <span class="muted">· {{ fmtTime(c.created_at) }}</span>
             </div>
-            <p class="c-text">{{ c.content }}</p>
-            <div class="c-acts">
-              <button type="button" class="c-like" :class="{ liked: !!cLiked[c.id] }" :aria-pressed="!!cLiked[c.id]" :title="cLiked[c.id] ? '取消点赞' : '点赞这条评论'" @click.stop="likeComment(c)">
-                {{ cLiked[c.id] ? '❤️' : '🤍' }} {{ c.likes || 0 }}
-              </button>
-              <button v-if="auth.user && auth.user.id === c.author_id" type="button" class="c-del-text" @click="delTarget = c">删除</button>
+            <template v-if="!isFolded(c)">
+              <p class="c-text">{{ c.content }}</p>
+              <div class="c-acts">
+                <button type="button" class="c-like" :class="{ liked: !!cLiked[c.id] }" :aria-pressed="!!cLiked[c.id]" :title="cLiked[c.id] ? '取消点赞' : '点赞这条评论'" @click.stop="likeComment(c)">
+                  {{ cLiked[c.id] ? '❤️' : '🤍' }} {{ c.likes || 0 }}
+                </button>
+                <button v-if="!isMine(c)" type="button" class="c-like c-dislike" :class="{ disliked: !!cDisliked[c.id] }" :aria-pressed="!!cDisliked[c.id]" :title="cDisliked[c.id] ? '取消不感兴趣，恢复显示' : '不感兴趣，折叠这条评论'" @click.stop="toggleDislike(c)">
+                  💔 不感兴趣
+                </button>
+                <button v-if="isMine(c)" type="button" class="c-del-text" @click="delTarget = c">删除</button>
+              </div>
+            </template>
+            <div v-else class="c-fold-bar">
+              <span class="c-fold-tip">💔 已折叠不感兴趣的评论</span>
+              <button type="button" class="c-fold-btn" @click.stop="cExpanded[c.id] = true">展开</button>
+              <button type="button" class="c-fold-btn strong" @click.stop="toggleDislike(c)">取消不感兴趣</button>
             </div>
           </div>
         </div>
@@ -130,6 +142,8 @@ const favoriting = ref(false)
 const cText = ref('')
 const sending = ref(false)
 const cLiked = ref({})
+const cDisliked = ref({})
+const cExpanded = ref({})
 const delTarget = ref(null)
 const deleting = ref(false)
 const viewer = ref('')
@@ -254,35 +268,85 @@ async function doComment() {
   } catch { /* 统一提示 */ }
   sending.value = false
 }
-// 评论点赞：点一下即切换（乐观更新），按评论串行同步，失败回滚；不整页重拉、不打乱当前顺序
-const cLikeSeq = {}
-const cLikeChain = {}
+// 评论点赞 / 不感兴趣：点一下即切换（乐观更新），按评论串行同步，失败回滚；不整页重拉、不打乱当前顺序
+const cActSeq = {}
+const cActChain = {}
+function isMine(c) {
+  return !!(auth.user && auth.user.id === c.author_id)
+}
+function isFolded(c) {
+  return !!cDisliked.value[c.id] && !cExpanded.value[c.id]
+}
 function applyComments(list) {
   comments.value = list
-  const map = {}
-  for (const c of list) map[c.id] = !!c.liked
-  cLiked.value = map
+  const liked = {}
+  const disliked = {}
+  for (const c of list) {
+    liked[c.id] = !!c.liked
+    disliked[c.id] = !!c.disliked
+  }
+  cLiked.value = liked
+  cDisliked.value = disliked
+  cExpanded.value = {}
 }
-async function likeComment(c) {
-  if (!auth.isLoggedIn) { router.push(loginRedirect()); return }
+// 通用：先改本地状态，再把「切换点赞 / 取消点赞 / 切换不感兴趣 / 取消不感兴趣」串行发给服务端
+function syncCommentAct(c, kind, optimisticApply) {
   const id = c.id
-  const seq = (cLikeSeq[id] = (cLikeSeq[id] || 0) + 1)
-  const optimistic = !cLiked.value[id]
-  cLiked.value[id] = optimistic
-  c.likes = Math.max(0, Number(c.likes || 0) + (optimistic ? 1 : -1))
-  cLikeChain[id] = (cLikeChain[id] || Promise.resolve()).then(async () => {
+  const seq = (cActSeq[id] = (cActSeq[id] || 0) + 1)
+  const prev = { liked: !!cLiked.value[id], disliked: !!cDisliked.value[id], likes: Number(c.likes || 0) }
+  optimisticApply()
+  cActChain[id] = (cActChain[id] || Promise.resolve()).then(async () => {
     try {
-      const d = (await Community.likeComment(post.value.id, id)).data
-      if (seq === cLikeSeq[id]) {
+      const d = (await (kind === 'like'
+        ? Community.likeComment(post.value.id, id)
+        : Community.dislikeComment(post.value.id, id))).data
+      if (seq === cActSeq[id]) {
         cLiked.value[id] = !!d.liked
+        cDisliked.value[id] = !!d.disliked
+        if (d.disliked) cExpanded.value[id] = false
         const target = comments.value.find((x) => x.id === id)
         if (target) target.likes = d.likes
       }
     } catch {
-      if (seq === cLikeSeq[id]) {
-        cLiked.value[id] = !optimistic
+      if (seq === cActSeq[id]) {
+        cLiked.value[id] = prev.liked
+        cDisliked.value[id] = prev.disliked
         const target = comments.value.find((x) => x.id === id)
-        if (target) target.likes = Math.max(0, Number(target.likes || 0) + (optimistic ? -1 : 1))
+        if (target) target.likes = prev.likes
+      }
+    }
+  })
+}
+function likeComment(c) {
+  if (!auth.isLoggedIn) { router.push(loginRedirect()); return }
+  syncCommentAct(c, 'like', () => {
+    const id = c.id
+    const next = !cLiked.value[id]
+    const wasDisliked = !!cDisliked.value[id]
+    cLiked.value[id] = next
+    if (next) {
+      // 点赞会同时取消「不感兴趣」，并展开被折叠的评论
+      if (wasDisliked) { cDisliked.value[id] = false; cExpanded.value[id] = false }
+      c.likes = Math.max(0, Number(c.likes || 0) + 1)
+    } else {
+      c.likes = Math.max(0, Number(c.likes || 0) - 1)
+    }
+  })
+}
+function toggleDislike(c) {
+  if (!auth.isLoggedIn) { router.push(loginRedirect()); return }
+  syncCommentAct(c, 'dislike', () => {
+    const id = c.id
+    const next = !cDisliked.value[id]
+    const wasLiked = !!cLiked.value[id]
+    cDisliked.value[id] = next
+    // 点「不感兴趣」后立即折叠；取消后恢复显示
+    cExpanded.value[id] = false
+    if (next) {
+      // 不感兴趣会同时取消点赞
+      if (wasLiked) {
+        cLiked.value[id] = false
+        c.likes = Math.max(0, Number(c.likes || 0) - 1)
       }
     }
   })
