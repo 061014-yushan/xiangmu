@@ -44,8 +44,8 @@
       <form v-else-if="!submitted" @submit.prevent="apply">
         <label>申请理由（养宠经验、居住情况等）</label>
         <textarea v-model="f.reason" placeholder="请说明你适合的养宠条件"></textarea>
-        <label>联系方式（选填）</label>
-        <input v-model="f.contact" placeholder="手机号" />
+        <label>联系方式 <span style="color:#e5484d">*</span></label>
+        <input v-model="f.contact" placeholder="手机号 / 微信号（必填，便于审核与回访联系）" required />
         <div style="margin-top:14px"><button class="btn" :disabled="loading">{{ a.adoption_type === 'transfer' ? '提交领养意向' : '提交申请' }}</button></div>
       </form>
       <div v-else class="alert info">申请已提交，请等待管理员审核。<router-link to="/my/applications">点此查看「我的申请」进度 →</router-link></div>
@@ -99,9 +99,10 @@ async function copyContact() {
   } catch { toast('复制失败，请长按手动复制') }
 }
 async function apply() {
-  if (!f.reason) return alert('请填写申请理由')
+  if (!f.reason || !String(f.reason).trim()) return alert('请填写申请理由')
+  if (!String(f.contact || '').trim()) return alert('请填写联系方式（手机号或微信号）')
   loading.value = true
-  try { await Applications.submit(route.params.id, f); submitted.value = true }
+  try { await Applications.submit(route.params.id, { ...f, contact: String(f.contact).trim() }); submitted.value = true }
   catch (e) { alert(e.message) } finally { loading.value = false }
 }
 onMounted(load)

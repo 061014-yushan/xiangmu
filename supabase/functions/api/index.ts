@@ -657,9 +657,10 @@ async function handleApplicationCreate(ctx: Ctx) {
   })
   if (inflight) throw new HttpError(409, '你已提交过申请，请勿重复提交')
   const { reason, contact } = (await ctx.body()) || {}
-  if (!reason) throw new HttpError(422, '请填写申请理由')
+  if (!reason || !String(reason).trim()) throw new HttpError(422, '请填写申请理由')
+  if (!contact || !String(contact).trim()) throw new HttpError(422, '请填写联系方式')
   const [row] = await dbInsert('adoption_applications', {
-    animal_id: id, applicant_id: u.id, reason: String(reason), contact: contact || null
+    animal_id: id, applicant_id: u.id, reason: String(reason).trim(), contact: String(contact).trim()
   })
   return ok(row)
 }
@@ -1936,7 +1937,7 @@ async function handleVideoTopics() {
 const VIDEO_ANIMAL_SPECIFIC = /猫|犬|狗|兔|仓鼠|龙猫|豚鼠|荷兰猪|刺猬|鹦鹉|鸟|龟|守宫|蜥蜴|爬宠|蛇|蛙|鱼|金鱼|锦鲤|蜜袋鼯|貂|猪|鸭|鹅|鸡|羊|牛|马|毛孩|萌宠|喵|汪星|毛孩子|主子|流浪动物|野生动物/
 const VIDEO_ANIMAL_GENERIC = /宠物|兽医|铲屎官|动物|异宠/
 const VIDEO_MEDICAL = /急救|抢救|心肺复苏|CPR|呕吐|腹泻|拉稀|感冒|发烧|发热|止血|外伤|出血|中毒|误食|骨折|摔伤|喂药|护理|绝育|驱虫|疫苗|生病|呼吸|窒息|中暑|烫伤|检查|治疗|手术|用药|麻醉|症状|处理|判断|应急|胀气|缺钙|补钙|幼崽|新生/
-const VIDEO_BAN_TITLE = /电子宠物|宠物系统|宠物机器人|AI\s*萌宠|AI\s*宠物|ropet|虚拟宠物|游戏|短剧|剧情|小说|漫画|动画|二次元|玩具|模型|盲盒|摆件|娃娃|滤镜|表情包|reaction|影视|搞笑|沙雕|名场面|盘点|面粉当宠物|当宠物养|宠物版|人间世|开箱|好物推荐|带货|广告/
+const VIDEO_BAN_TITLE = /电子宠物|宠物系统|宠物机器人|AI\s*萌宠|AI\s*宠物|ropet|虚拟宠物|游戏|短剧|漫剧|剧情|小说|漫画|动画|二次元|玩具|模型|盲盒|摆件|娃娃|滤镜|表情包|reaction|影视|搞笑|沙雕|名场面|盘点|面粉当宠物|当宠物养|宠物版|人间世|开箱|好物推荐|带货|广告|室友|校方|女主|男主|逆袭|重生|穿越|霸总|她默默|他默默|凭借动物医学/
 const VIDEO_HUMAN_ONLY = /儿童|婴儿|婴幼儿|宝宝|孩子|新生儿|孕妇|成人|患者|人们|人群|人体|人类|海姆立克|心肺复苏术|急救课程|急救常识|急救技能|急救小知识|安全意识|安全教育/
 function isAnimalVideo(title: string, desc: string, tag: string): boolean {
   const t = String(title || '')
