@@ -2007,7 +2007,9 @@ body { overflow-x: clip; }
 }
 .hero-visual {
   position: relative; flex: 0 0 42%; width: 42%; max-width: 520px;
-  height: auto; align-self: stretch; border-radius: 0; background: #efeae3;
+  height: auto; align-self: stretch; border-radius: 0; background: transparent;
+  -webkit-mask-image: linear-gradient(90deg, rgba(0,0,0,0) 0%, rgba(0,0,0,.55) 10%, #000 27%);
+  mask-image: linear-gradient(90deg, rgba(0,0,0,0) 0%, rgba(0,0,0,.55) 10%, #000 27%);
 }
 .hero-slide {
   position: absolute; inset: 0; z-index: 1;
@@ -2020,7 +2022,11 @@ body { overflow-x: clip; }
 @media (max-width: 860px) {
   .hero { flex-wrap: wrap; min-height: 0; }
   .hero-copy { padding: 20px 18px 16px; }
-  .hero-visual { flex: 1 1 100%; width: 100%; max-width: none; height: 170px; }
+  .hero-visual {
+    flex: 1 1 100%; width: 100%; max-width: none; height: 170px;
+    -webkit-mask-image: linear-gradient(180deg, rgba(0,0,0,0) 0%, rgba(0,0,0,.55) 20%, #000 46%);
+    mask-image: linear-gradient(180deg, rgba(0,0,0,0) 0%, rgba(0,0,0,.55) 20%, #000 46%);
+  }
 }
 @media (max-width: 640px) {
   .hero { padding: 0; }
